@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797332421466,
+      "tag": "0000_next_silver_centurion",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797337776289,
+      "tag": "0001_futuristic_champions",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797338367494,
+      "tag": "0002_curvy_namora",
+      "breakpoints": true
+    }
+  ]
+}

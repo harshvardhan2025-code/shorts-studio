@@ -1,0 +1,76 @@
+{
+  "_note": "Example values to type into the Profile page for testing. Not loaded by the app. Field names match the profile API (PUT /api/accounts/{id}/profile).",
+  "profiles": [
+    {
+      "label": "DEFAULT. Hindi animal shorts with rich, cinematic visuals, in the style the user described (Sheru Bhai-like)",
+      "name": "Shorts Studio Test",
+      "niche": "amazing animal stories and rich cinematic wildlife and pet videos",
+      "audience": "Hindi-speaking families and animal lovers aged 15 to 40 in India",
+      "tone": "excited and storytelling, like a narrator",
+      "language": "hi",
+      "keywords": ["janwar", "animal facts", "wildlife", "pets", "amazing animals", "sher"],
+      "shortsPerRun": 3,
+      "schedule": { "cadencePerWeek": 5 },
+      "bannedTopics": ["animal cruelty", "dangerous stunts with animals", "baiting wild animals", "politics", "religion"]
+    },
+    {
+      "label": "How to make YouTube Shorts (matches the channel name only; earlier default)",
+      "name": "Shorts Studio Test",
+      "niche": "how to make YouTube Shorts as a beginner",
+      "audience": "new creators aged 18 to 30 starting their first channel",
+      "tone": "friendly and practical",
+      "language": "en",
+      "keywords": ["youtube shorts tips", "grow a new channel", "video ideas", "beginner creator"],
+      "shortsPerRun": 3,
+      "schedule": { "cadencePerWeek": 3 },
+      "bannedTopics": ["politics", "get rich quick", "fake subscriber growth"]
+    },
+    {
+      "label": "English, food (an alternative niche, does not match the channel name)",
+      "name": "Shorts Studio Test",
+      "niche": "budget student cooking",
+      "audience": "college students in India living away from home",
+      "tone": "friendly and funny",
+      "language": "en",
+      "keywords": ["budget meals", "hostel recipes", "5 minute dinner", "student cooking"],
+      "shortsPerRun": 3,
+      "schedule": { "cadencePerWeek": 4 },
+      "bannedTopics": ["politics", "medical advice", "diet claims"]
+    },
+    {
+      "label": "English, personal finance basics",
+      "name": "Shorts Studio Test",
+      "niche": "money habits for first-job earners",
+      "audience": "people aged 22 to 30 starting their first salary",
+      "tone": "calm and practical",
+      "language": "en",
+      "keywords": ["saving tips", "first salary", "budgeting", "emergency fund"],
+      "shortsPerRun": 3,
+      "schedule": { "cadencePerWeek": 3 },
+      "bannedTopics": ["stock tips", "crypto", "politics"]
+    },
+    {
+      "label": "Hindi, study tips",
+      "name": "Shorts Studio Test",
+      "niche": "study tips for board exam students",
+      "audience": "class 10 and 12 students and their parents",
+      "tone": "encouraging",
+      "language": "hi",
+      "keywords": ["padhai tips", "exam preparation", "time table", "focus"],
+      "shortsPerRun": 2,
+      "schedule": { "cadencePerWeek": 5 },
+      "bannedTopics": ["politics", "religion"]
+    }
+  ],
+  "form_to_field_map": {
+    "Channel name": "name",
+    "Niche": "niche",
+    "Audience": "audience",
+    "Tone": "tone",
+    "Language": "language (en | hi)",
+    "Keywords": "keywords (comma separated in the form)",
+    "Shorts per run": "shortsPerRun (1 to 10)",
+    "Posts per week": "schedule.cadencePerWeek",
+    "Banned topics": "bannedTopics (comma separated in the form)"
+  }
+}

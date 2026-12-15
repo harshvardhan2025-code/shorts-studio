@@ -1,0 +1,52 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@shorts/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@shorts/providers": [
+        "../../packages/providers/src/index.ts"
+      ],
+      "@shorts/pipeline": [
+        "../../packages/pipeline/src/index.ts"
+      ],
+      "@/*": [
+        "./*"
+      ],
+      "@shorts/accounts": [
+        "../../packages/accounts/src/index.ts"
+      ],
+      "@shorts/report": [
+        "../../packages/report/src/index.ts"
+      ],
+      "@shorts/db": [
+        "../../packages/db/src/index.ts"
+      ]
+    },
+    "isolatedModules": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

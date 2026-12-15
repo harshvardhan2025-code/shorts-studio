@@ -1,0 +1,117 @@
+import { sql } from 'drizzle-orm'
+import {
+  boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
+} from 'drizzle-orm/pg-core'
+
+export const platformEnum = pgEnum('platform', ['youtube', 'instagram'])
+/** `disconnected`: the user removed the link. Tokens are wiped, but the profile they filled in is kept for reconnecting. */
+export const accountStatusEnum = pgEnum('account_status', ['connected', 'reconnect_needed', 'disconnected'])
+
+/** Login and billing only. Everything creative hangs off a connected account. */
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(),
+  plan: text('plan').notNull().default('free'),
+  creditsBalance: integer('credits_balance').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** One row per YouTube channel or Instagram account. A user can have any number. */
+export const connectedAccounts = pgTable('connected_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  platform: platformEnum('platform').notNull(),
+  externalId: text('external_id').notNull(),
+  handle: text('handle'),
+  title: text('title').notNull(),
+  accessTokenEnc: text('access_token_enc'),
+  refreshTokenEnc: text('refresh_token_enc'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
+  status: accountStatusEnum('status').notNull().default('connected'),
+  /** Platform stats snapshot (subscribers, videos, views, avatar, description). */
+  info: jsonb('info').$type<Record<string, unknown>>().notNull().default({}),
+  linkedAt: timestamp('linked_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique('uq_account_per_user').on(t.userId, t.platform, t.externalId), index('ix_accounts_user').on(t.userId)])
+
+export interface Schedule { cadencePerWeek?: number; slots?: { day: number; hour: number; minute?: number }[]; tz?: string }
+
+/** Exactly one profile per connected account (unique FK). Holds everything the user fills in. */
+export const channelProfiles = pgTable('channel_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  connectedAccountId: uuid('connected_account_id').notNull().unique().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  name: text('name').notNull().default(''),
+  niche: text('niche').notNull().default(''),
+  audience: text('audience').notNull().default(''),
+  tone: text('tone').notNull().default(''),
+  language: text('language').notNull().default('en'),
+  keywords: text('keywords').array().notNull().default(sql`'{}'::text[]`),
+  bannedTopics: text('banned_topics').array().notNull().default(sql`'{}'::text[]`),
+  shortsPerRun: integer('shorts_per_run').notNull().default(3),
+  /** Which fields came from the platform rather than the user, so the UI can say so. */
+  autofilledFields: text('autofilled_fields').array().notNull().default(sql`'{}'::text[]`),
+  /** Niche embedding for similar-topic search. Filled once an embedding provider exists. */
+  embedding: vector('embedding', { dimensions: 1536 }),
+  schedule: jsonb('schedule').$type<Schedule>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** Topics already made for a profile, used to avoid repeating them. */
+export const pastTopics = pgTable('past_topics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  profileId: uuid('profile_id').notNull().references(() => channelProfiles.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ix_past_topics_profile_fp').on(t.profileId, t.fingerprint), unique('uq_topic_once').on(t.profileId, t.fingerprint)])
+
+/** Every short a pipeline run produced, kept until used. Posts reference these. */
+export const generatedShorts = pgTable('generated_shorts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  connectedAccountId: uuid('connected_account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  /** The in-memory run this came from, e.g. "run-mxool6aj". Groups shorts by run. */
+  runId: text('run_id').notNull(),
+  /** True when made by sample (fake) providers. */
+  sample: boolean('sample').notNull().default(false),
+  topicTitle: text('topic_title').notNull(),
+  state: text('state').notNull(),
+  title: text('title').notNull(),
+  hook: text('hook').notNull().default(''),
+  description: text('description').notNull().default(''),
+  hashtags: text('hashtags').array().notNull().default(sql`'{}'::text[]`),
+  aiGenerated: boolean('ai_generated').notNull().default(true),
+  durationS: real('duration_s'),
+  costUsd: real('cost_usd').notNull().default(0),
+  checks: jsonb('checks').$type<{ check: string; level: string; detail: string }[]>().notNull().default([]),
+  error: text('error'),
+  /** File name inside the video folder. Null when no video was produced. */
+  videoFile: text('video_file'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ix_shorts_account').on(t.connectedAccountId, t.createdAt), index('ix_shorts_run').on(t.runId)])
+
+export const postStatusEnum = pgEnum('post_status', ['uploading', 'scheduled', 'published', 'failed', 'deleted_on_platform'])
+
+/**
+ * A short the user chose to post. It carries its own copy of the title/description and the video file name, so it
+ * survives a server restart (runs themselves are still in memory). For YouTube, "scheduled" means the video is on
+ * YouTube as private with a publish time, so the user can see, edit or delete it in YouTube Studio.
+ */
+export const scheduledPosts = pgTable('scheduled_posts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  connectedAccountId: uuid('connected_account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  /** The generated short this post was made from. */
+  generatedShortId: uuid('generated_short_id').references(() => generatedShorts.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  hashtags: text('hashtags').array().notNull().default(sql`'{}'::text[]`),
+  aiGenerated: boolean('ai_generated').notNull().default(true),
+  /** File name inside the video folder. */
+  videoFile: text('video_file').notNull(),
+  publishAt: timestamp('publish_at', { withTimezone: true }).notNull(),
+  status: postStatusEnum('status').notNull().default('uploading'),
+  platformVideoId: text('platform_video_id'),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ix_posts_account').on(t.connectedAccountId, t.publishAt)])

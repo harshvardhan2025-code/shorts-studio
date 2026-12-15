@@ -1,0 +1,14 @@
+# Local Postgres for the prototype. Port 5433 so it never clashes with another Postgres on 5432.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: shorts-db
+    environment:
+      POSTGRES_USER: shorts
+      POSTGRES_PASSWORD: shorts_dev_only
+      POSTGRES_DB: shorts
+    ports: ["5433:5432"]
+    volumes: ["shorts-pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U shorts -d shorts"], interval: 3s, retries: 20 }
+volumes:
+  shorts-pgdata:

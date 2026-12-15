@@ -1,0 +1,14 @@
+node_modules
+.env
+.env*.local
+data
+out
+.next
+*.tsbuildinfo
+client_secret_*.json
+
+.next/
+*.log
+.github/modernize/
+.claude/settings.local.json
+.DS_Store
