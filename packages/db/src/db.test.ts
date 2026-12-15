@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import {
-  applyAutofill, channelProfiles, saveRunShorts, listShorts, getShort, spentSince, createPost, deletePost, getPost, listPosts, updatePost, deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, listAccounts, makeDb, recentFingerprints,
+  applyAutofill, channelProfiles, saveRun, listRunSummaries, getRunRow, saveRunShorts, listShorts, getShort, spentSince, createPost, deletePost, getPost, listPosts, updatePost, deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, listAccounts, makeDb, recentFingerprints,
   recordTopics, runMigrations, setAccountStatus, setEmbedding, updateProfile, upsertAccount, type AccountInput,
 } from './index'
 
@@ -18,7 +18,7 @@ let userId: string
 beforeAll(async () => { await runMigrations(URL) })
 afterAll(async () => { await pg.end() })
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE users, connected_accounts, channel_profiles, past_topics, scheduled_posts, generated_shorts RESTART IDENTITY CASCADE`)
+  await db.execute(sql`TRUNCATE users, connected_accounts, channel_profiles, past_topics, scheduled_posts, generated_shorts, pipeline_runs RESTART IDENTITY CASCADE`)
   userId = (await ensureUser(db, 'a@test.dev')).id
 })
 
@@ -271,5 +271,33 @@ describe('generated shorts (library)', () => {
     const p = await post(a.id, s.id)
     await db.execute(sql`delete from generated_shorts where id = ${s.id}`)
     expect((await getPost(db, a.id, p.id))?.generatedShortId).toBeNull()
+  })
+})
+
+describe('pipeline run history', () => {
+  const run = (accountId: string, id: string, startedAt: string, over = {}) => ({
+    id, accountId, sample: true, status: 'done' as const, profile: { niche: 'n' }, result: { topics: [{ id: 't1' }] },
+    topicCount: 3, readyCount: 3, shortCount: 3, costUsd: 0.8, startedAt: new Date(startedAt), finishedAt: new Date(startedAt), ...over,
+  })
+
+  it('keeps every run, newest first, and returns the full result for one', async () => {
+    const a = await upsertAccount(db, acct(userId))
+    await saveRun(db, run(a.id, 'run-a', '2030-01-01T10:00:00Z'))
+    await saveRun(db, run(a.id, 'run-b', '2030-01-02T10:00:00Z', { status: 'failed', error: 'boom' }))
+    const list = await listRunSummaries(db, a.id)
+    expect(list.map((r) => r.id)).toEqual(['run-b', 'run-a'])
+    expect(list[0]!.error).toBe('boom')
+    expect('result' in list[0]!).toBe(false) // summaries stay small
+    expect((await getRunRow(db, a.id, 'run-a'))?.result).toEqual({ topics: [{ id: 't1' }] })
+  })
+
+  it("never shows another account's run, and saving the same run twice is harmless", async () => {
+    const a = await upsertAccount(db, acct(userId))
+    const b = await upsertAccount(db, acct(userId, { externalId: 'UC2' }))
+    await saveRun(db, run(a.id, 'run-a', '2030-01-01T10:00:00Z'))
+    await saveRun(db, run(a.id, 'run-a', '2030-01-01T10:00:00Z'))
+    expect(await listRunSummaries(db, a.id)).toHaveLength(1)
+    expect(await getRunRow(db, b.id, 'run-a')).toBeUndefined()
+    expect(await listRunSummaries(db, b.id)).toEqual([])
   })
 })

@@ -20,7 +20,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
     { done: a.status === 'connected', t: `${platformName(a.platform)} connected`, d: a.handle ?? a.title },
     { done: ready, t: 'Complete the profile', d: 'Name and niche are required. Audience, tone and keywords help the writing.', href: `${base}/profile` },
     { done: !!lastRun, t: 'Run the pipeline', d: 'Finds topics and produces shorts for this account.', href: `${base}/pipeline` },
-    { done: false, t: 'Schedule shorts', d: 'Pick which finished shorts to post, and when.', href: `${base}/schedule` },
+    { done: false, t: 'Schedule shorts', d: 'Pick which finished shorts to post, and when.', href: `${base}/shorts` },
   ]
 
   return (

@@ -1,0 +1,41 @@
+# TODO (YouTube first)
+
+Priority order. Instagram linking and the Google-verification work stay behind these. `DEFERRED.md` records what was postponed and why; this file is what to do next.
+
+Status of what already works (so these items start from a known place): YouTube link, channel info and PDF report, per-account profiles in Postgres, sample pipeline (Discover, Generate, Checks) with placeholder videos, saved shorts and run history, scheduling by uploading to YouTube as private with a publish time, status sync (Scheduled, Published, Deleted on YouTube).
+
+## 1. Backup and restore commands
+- **Why:** we own the backups once Postgres is hosted on Fly.io or Railway (see `database.md`). Do this before putting real data anywhere.
+- **Scope:** `pnpm db:backup` (pg_dump to a timestamped file) and `pnpm db:restore <file>`; a restore test against `shorts_test`; document where backups are stored and how often they run when hosted.
+- **Done when:** a backup restores into an empty database and `pnpm test` passes against it.
+
+## 2. Real login
+- **Why:** everything is scoped by `currentUserId()` in `apps/web/lib/accounts.ts`, which returns the stub user `local@dev`. On a public address anyone could schedule uploads to the connected channel. Must exist before hosting.
+- **Scope:** sign-up and sign-in (email link or Google), sessions, replace the stub in that one function, protect every `/api` route and page, keep the per-user scoping that already exists in the queries. Billing stays out.
+- **Done when:** two users cannot see or touch each other's accounts, shorts, runs or posts (add tests for it), and logged-out requests are rejected.
+
+## 3. Host the database
+- **Why:** decision already made: Postgres on Fly.io (Mumbai) or Railway, not Supabase.
+- **Scope:** create the instance with the pgvector extension, set `DATABASE_URL`, `TOKEN_ENC_KEY` (a real key, kept outside the repo), the Google client ID and secret, and the redirect URI for the hosted address; run migrations; schedule backups from item 1; deploy the web app.
+- **Done when:** the hosted app links a channel and schedules a short end to end, and a backup has been restored once as a drill.
+- **Depends on:** 1 and 2.
+
+## 4. Real video generation, discovery and a background worker
+Done together, because they share the provider keys and the worker.
+- **Worker (first):** runs currently live in web-server memory, so a restart loses a run that is in progress. Real generation takes minutes per short and costs money. Add a job queue (pg-boss on the same Postgres) with retries and resume, and move run execution out of the request process. Keep the existing one-run-per-account rule and the daily spend cap (`MAX_USD_PER_DAY`).
+- **Discovery:** replace the fake research provider. Watch YouTube quota: `search.list` costs 100 units per call (about 100 a day of the 10,000 default), so use a cheaper trend source or cache results.
+- **Video generation:** real providers behind the existing interfaces in `packages/providers` (LLM for scripts, voice, stock or AI clips, renderer). Needs your API keys, which are not set up yet. Hindi narration is only real once these exist.
+- **Done when:** a run with `PROVIDERS=real` produces real shorts for the Hindi animal profile, stays under the per-short and daily caps, and survives a server restart mid-run.
+
+## 5. Google verification (only when other people will connect)
+- **Why:** the app is in Testing mode: at most 100 listed test users, and logins expire after 7 days (weekly reconnect). Uploads from unaudited projects may be forced private (SOW R-01, R-12). Your first scheduled upload reported public on YouTube, so check whether this applies to you before spending effort here.
+- **Scope:** domain, privacy policy and terms pages, branding, OAuth verification, then the YouTube API compliance audit and a quota extension if needed.
+- **Done when:** another person outside the test-user list can connect and upload.
+- **Needs:** a domain (comes with item 3).
+
+## Also worth doing (not blocking the five)
+- YouTube's policy on mass-produced or repetitive content can cost monetisation. Keep the AI label, add variety checks, and keep the human approval at the Shorts step.
+- Discard a generated short; edit a scheduled post; custom thumbnails (the renderer already makes one, it is not stored or uploaded).
+- Error logging and alerts; a browser test for the schedule flow (the real upload has been exercised by hand only).
+- Feed published shorts' views back into topic choice.
+- Instagram linking (on hold by decision).

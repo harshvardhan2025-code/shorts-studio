@@ -1,7 +1,7 @@
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from './client'
-import { channelProfiles, connectedAccounts, generatedShorts, pastTopics, scheduledPosts, users } from './schema'
+import { channelProfiles, connectedAccounts, generatedShorts, pastTopics, pipelineRuns, scheduledPosts, users } from './schema'
 
 export type Account = typeof connectedAccounts.$inferSelect
 export type Profile = typeof channelProfiles.$inferSelect
@@ -229,4 +229,34 @@ export async function spentSince(db: Db, accountId: string, since: Date): Promis
   const [r] = await db.select({ usd: sql<number>`coalesce(sum(${generatedShorts.costUsd}), 0)` }).from(generatedShorts)
     .where(and(eq(generatedShorts.connectedAccountId, accountId), eq(generatedShorts.sample, false), gte(generatedShorts.createdAt, since)))
   return Number(r?.usd ?? 0)
+}
+
+// ── Pipeline run history ───────────────────────────────────────────────────────
+
+export type PipelineRun = typeof pipelineRuns.$inferSelect
+export type RunSummary = Omit<PipelineRun, 'profile' | 'result'>
+export interface RunInput {
+  id: string; accountId: string; sample: boolean; status: 'done' | 'failed'; error?: string
+  profile: Record<string, unknown>; result: Record<string, unknown>
+  topicCount: number; readyCount: number; shortCount: number; costUsd: number; startedAt: Date; finishedAt: Date
+}
+
+export async function saveRun(db: Db, r: RunInput): Promise<void> {
+  const { accountId, error, ...rest } = r
+  await db.insert(pipelineRuns).values({ ...rest, connectedAccountId: accountId, error: error ?? null }).onConflictDoNothing()
+}
+
+/** Newest first, without the big result payload. */
+export async function listRunSummaries(db: Db, accountId: string, limit = 50): Promise<RunSummary[]> {
+  const rows = await db.select({
+    id: pipelineRuns.id, connectedAccountId: pipelineRuns.connectedAccountId, sample: pipelineRuns.sample, status: pipelineRuns.status, error: pipelineRuns.error,
+    topicCount: pipelineRuns.topicCount, readyCount: pipelineRuns.readyCount, shortCount: pipelineRuns.shortCount, costUsd: pipelineRuns.costUsd,
+    startedAt: pipelineRuns.startedAt, finishedAt: pipelineRuns.finishedAt,
+  }).from(pipelineRuns).where(eq(pipelineRuns.connectedAccountId, accountId)).orderBy(sql`${pipelineRuns.startedAt} desc`).limit(limit)
+  return rows
+}
+
+export async function getRunRow(db: Db, accountId: string, runId: string): Promise<PipelineRun | undefined> {
+  const [row] = await db.select().from(pipelineRuns).where(and(eq(pipelineRuns.id, runId), eq(pipelineRuns.connectedAccountId, accountId)))
+  return row
 }

@@ -2,8 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Run } from './types'
 
-/** Latest run for an account. Resumes polling if one is still running (e.g. after navigating between pages). */
-export function useLatestRun(accountId: string) {
+/**
+ * One run of an account: the one given in `pinned`, otherwise the latest. Resumes polling if it is still running
+ * (e.g. after navigating between pages).
+ */
+export function useLatestRun(accountId: string, pinned: string | null = null) {
   const [run, setRun] = useState<Run | null>(null)
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -13,32 +16,43 @@ export function useLatestRun(accountId: string) {
 
   const follow = useCallback(async (id: string) => {
     const poll = async () => {
-      const r: Run = await (await fetch(`/api/runs/${id}`, { cache: 'no-store' })).json()
+      const res = await fetch(`/api/runs/${id}?accountId=${accountId}`, { cache: 'no-store' })
+      if (!res.ok) { stop(); return false }
+      const r: Run = await res.json()
       setRun(r)
       if (r.status !== 'running') stop()
       return r.status === 'running'
     }
     stop()
     if (await poll()) timer.current = setInterval(poll, 1200)
-  }, [])
+  }, [accountId])
 
   useEffect(() => {
     let live = true
+    setLoading(true)
     void (async () => {
-      const runs: { id: string }[] = await (await fetch(`/api/runs?accountId=${accountId}`, { cache: 'no-store' })).json()
-      if (live && runs[0]) await follow(runs[0].id)
+      let target = pinned
+      if (!target) {
+        const res = await fetch(`/api/runs?accountId=${accountId}`, { cache: 'no-store' })
+        const runs: { id: string }[] = res.ok ? await res.json() : []
+        target = runs[0]?.id ?? null
+      }
+      if (live && target) await follow(target)
+      else if (live) setRun(null)
       if (live) setLoading(false)
     })()
     return () => { live = false; stop() }
-  }, [accountId, follow])
+  }, [accountId, pinned, follow])
 
-  const start = useCallback(async () => {
+  /** Starts a run. Resolves to the new run's id, or null if it could not start (the reason is in `error`). */
+  const start = useCallback(async (): Promise<string | null> => {
     setError(''); setStarting(true)
     const res = await fetch('/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accountId }) })
     const j = await res.json()
     setStarting(false)
-    if (!res.ok) { setError(j.error ?? 'Could not start the run.'); return }
+    if (!res.ok) { setError(j.error ?? 'Could not start the run.'); return null }
     setRun(null); await follow(j.id)
+    return j.id as string
   }, [accountId, follow])
 
   return { run, loading, starting, error, start, running: run?.status === 'running' }

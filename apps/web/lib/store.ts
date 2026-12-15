@@ -15,8 +15,8 @@ export interface RunRecord {
   result: RunResult
 }
 
-// Runs live in memory (kept on globalThis so Next dev reloads don't lose them). Their *inputs* and the topics they
-// used are persisted in Postgres; storing the generated shorts themselves comes with the worker (see docs/DEFERRED.md).
+// Run PROGRESS lives in memory (kept on globalThis so Next dev reloads don't lose it). What a run produces is saved to
+// Postgres when it finishes (generated_shorts), so shorts survive restarts and re-runs.
 const g = globalThis as unknown as { __runs?: Map<string, RunRecord> }
 const runs = (g.__runs ??= new Map<string, RunRecord>())
 
@@ -34,7 +34,7 @@ export function stageOf(msg: string): string {
   return /check/.test(msg) ? 'Checks' : 'Generate'
 }
 
-export function startRun(a: { accountId: string; profile: Profile; n: number; recent: string[]; onDone: (r: RunResult, meta: { runId: string; sample: boolean }) => Promise<void> }): RunRecord {
+export function startRun(a: { accountId: string; profile: Profile; n: number; recent: string[]; onDone: (r: RunResult, meta: { runId: string; sample: boolean }) => Promise<void>; onFinish?: (rec: RunRecord) => Promise<void> }): RunRecord {
   const id = `run-${Date.now().toString(36)}`
   const rec: RunRecord = {
     id, accountId: a.accountId, profile: a.profile, sample: (process.env.PROVIDERS ?? 'fake') !== 'real', status: 'running', stage: 'Discover', startedAt: new Date().toISOString(),
@@ -63,6 +63,8 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
       rec.status = 'failed'; rec.error = e instanceof Error ? e.message : String(e)
     }
     rec.finishedAt = new Date().toISOString()
+    // Save the finished run (done or failed) so the run history survives restarts. Never lets a save error hide the result.
+    try { await a.onFinish?.(rec) } catch (e) { console.error('could not save run history', e) }
   })()
   return rec
 }

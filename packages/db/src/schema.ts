@@ -115,3 +115,22 @@ export const scheduledPosts = pgTable('scheduled_posts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('ix_posts_account').on(t.connectedAccountId, t.publishAt)])
+
+/** One row per finished pipeline run (done or failed), so run history survives restarts. Live progress stays in memory. */
+export const pipelineRuns = pgTable('pipeline_runs', {
+  id: text('id').primaryKey(),
+  connectedAccountId: uuid('connected_account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  sample: boolean('sample').notNull().default(false),
+  status: text('status').notNull(),
+  error: text('error'),
+  /** The profile the run used, as it was at the time. */
+  profile: jsonb('profile').$type<Record<string, unknown>>().notNull(),
+  /** Everything the run produced (topics, picks, scripts, checks): what the step panels show. */
+  result: jsonb('result').$type<Record<string, unknown>>().notNull(),
+  topicCount: integer('topic_count').notNull().default(0),
+  readyCount: integer('ready_count').notNull().default(0),
+  shortCount: integer('short_count').notNull().default(0),
+  costUsd: real('cost_usd').notNull().default(0),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }).notNull(),
+}, (t) => [index('ix_runs_account').on(t.connectedAccountId, t.startedAt)])

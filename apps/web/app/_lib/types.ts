@@ -41,3 +41,9 @@ export interface Library {
   counts: { all: number; unscheduled: number; scheduled: number; published: number; attention: number }
   runs: { id: string; createdAt: string; count: number; sample: boolean }[]
 }
+
+/** One line of the run history. */
+export interface RunSummary {
+  id: string; status: 'running' | 'done' | 'failed'; stage: string; sample: boolean; startedAt: string; finishedAt: string | null; error: string | null
+  topicCount: number; shortCount: number; readyCount: number; costUsd: number
+}

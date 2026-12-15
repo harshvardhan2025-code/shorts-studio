@@ -144,3 +144,29 @@ tr:last-child td{border-bottom:0} tr.sel td{background:rgba(124,140,255,.06)} .n
 .tab:hover{color:var(--text);border-color:var(--line2)} .tab.on{background:var(--surface2);color:var(--text);border-color:var(--acc)}
 .tab .ct{font-size:12px;color:var(--faint);background:var(--bg);border-radius:99px;padding:0 8px}
 .tab.on .ct{color:var(--acc)}
+
+/* run history */
+.runs{display:flex;flex-direction:column;padding:4px 10px 10px}
+.runrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;width:100%;background:transparent;border:1px solid transparent;border-radius:10px;padding:10px 10px;color:var(--text);font:inherit;cursor:pointer}
+.runrow:hover{background:var(--surface2)} .runrow.on{background:var(--surface2);border-color:var(--acc)}
+.runrow .when{min-width:150px;font-weight:600;font-size:14px} .runrow .sum{margin-left:auto}
+.runhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:100%;background:transparent;border:0;color:var(--text);font:inherit;cursor:pointer;padding:14px 18px;text-align:left}
+.runhead:hover{background:var(--surface2)}
+.runhead:hover{background:transparent} .runhead:hover .chev{color:var(--text)}
+.runhead .count{font-weight:600;color:var(--text);margin-left:6px;letter-spacing:0}
+.chev{display:inline-block;margin-left:10px;color:var(--faint);font-size:12px}
+
+/* ---- layout rules (audit): no boxes inside boxes, room under headings, tables that fit ---- */
+.card .card{background:var(--surface2);border-color:transparent} /* a card inside a card is a soft panel, not a second bordered box */
+.sub{background:var(--surface2);border-radius:12px;padding:16px 18px;margin-bottom:12px}
+.sub .subh{margin-bottom:10px}
+.tblwrap{border:1px solid var(--line);border-radius:12px;overflow:hidden;overflow-x:auto;margin-top:12px}
+.card.flat{overflow-x:auto}
+.pill{white-space:nowrap}
+td:first-child{min-width:180px}
+textarea{resize:vertical;line-height:1.45;min-height:64px;display:block}
+
+/* publish time picker */
+.when2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field-sm{display:flex;flex-direction:column;gap:4px;margin:0} .field-sm>span{font-size:12px;color:var(--mute);font-weight:600}
+@media (max-width:520px){.when2{grid-template-columns:1fr}}

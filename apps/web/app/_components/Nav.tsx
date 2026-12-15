@@ -6,9 +6,7 @@ const ITEMS = [
   { href: '', label: 'Overview', n: '' },
   { href: '/profile', label: 'Profile', n: '1' },
   { href: '/pipeline', label: 'Pipeline', n: '2' },
-  { href: '/topics', label: 'Topics', n: '3' },
-  { href: '/shorts', label: 'All generated', n: '4' },
-  { href: '/schedule', label: 'Schedule', n: '5' },
+  { href: '/shorts', label: 'Shorts', n: '3' },
 ]
 
 export function Nav({ id, profileIncomplete }: { id: string; profileIncomplete: boolean }) {

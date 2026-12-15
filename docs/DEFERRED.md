@@ -1,5 +1,7 @@
 # Deferred items
 
+What to do next, in priority order, is in [TODO.md](TODO.md).
+
 Anything postponed from the SOW, with the reason and when to pick it up. Update as we go.
 
 | Item | SOW ref | Reason deferred | Revisit when |
@@ -47,5 +49,6 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | Videos stored on local disk (`data/videos`), served without auth; runs are in memory | Prototype; object storage + persisted shorts come with the worker/publishing step | With scheduling/publishing |
 | Scheduling uses YouTube's own publish time (upload now as private + `publishAt`), no job queue | Simplest reliable option: YouTube publishes even if our app is off, and the owner can edit/delete in Studio | If Instagram or non-YouTube timed posting is added (pg-boss) |
 | Deleting a scheduled video from inside the app | Needs the broader `youtube` scope (more sensitive, harder review). Owner deletes in Studio; the app detects it on page load ("Deleted on YouTube") | If users ask for it |
-| Schedule page offers only the latest run's shorts; no edit of an already-scheduled post | Prototype; runs are still in memory | When runs/shorts are persisted |
+| Run progress is still in memory (a restart loses the live view of a run in progress); finished shorts are saved | Prototype; a worker would own runs | With the worker |
+| No way to discard a generated short; no edit of an already-scheduled post; no daily cap for sample runs (sample costs nothing) | Not needed yet | When the library gets crowded |
 | Videos that stay private after publish time (unaudited app) | Google restriction (R-12, verify) | After the YouTube API audit |

@@ -131,11 +131,11 @@ export default function ProfilePage() {
           <div className="sec-t">About the channel</div>
           <div className="grid g2">
             <div className="field"><label>Channel name {tag('name')}</label><input value={form.name} placeholder="Your channel's name" onChange={(e) => set('name', e.target.value)} /></div>
-            <div className="field"><label>Niche {tag('niche')}</label><input value={form.niche} placeholder="e.g. budget student cooking" onChange={(e) => set('niche', e.target.value)} /><div className="help">Required. The more specific, the better the topics.</div></div>
-            <div className="field"><label>Audience {tag('audience')}</label><input value={form.audience} placeholder="e.g. college students in India" onChange={(e) => set('audience', e.target.value)} /></div>
+            <div className="field"><label>Niche {tag('niche')}</label><textarea rows={2} value={form.niche} placeholder="e.g. budget student cooking" onChange={(e) => set('niche', e.target.value.replace(/\n/g, ' '))} /><div className="help">Required. The more specific, the better the topics.</div></div>
+            <div className="field"><label>Audience {tag('audience')}</label><textarea rows={2} value={form.audience} placeholder="e.g. college students in India" onChange={(e) => set('audience', e.target.value.replace(/\n/g, ' '))} /></div>
             <div className="field"><label>Tone {tag('tone')}</label><input value={form.tone} placeholder="e.g. friendly and funny" onChange={(e) => set('tone', e.target.value)} /><div className="help">Friendly is used if left empty.</div></div>
             <div className="field"><label>Language {tag('language')}</label><select value={form.language} onChange={(e) => set('language', e.target.value)}><option value="en">English</option><option value="hi">Hindi</option></select></div>
-            <div className="field"><label>Keywords {tag('keywords')}</label><input value={form.keywords} placeholder="comma separated, optional" onChange={(e) => set('keywords', e.target.value)} /></div>
+            <div className="field"><label>Keywords {tag('keywords')}</label><textarea rows={2} value={form.keywords} placeholder="comma separated, optional" onChange={(e) => set('keywords', e.target.value.replace(/\n/g, ' '))} /></div>
           </div>
         </div>
 
@@ -145,7 +145,7 @@ export default function ProfilePage() {
             <div className="field"><label>Shorts per run</label><input type="number" min={1} max={10} value={form.n} style={bad === 'n' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('n', e.target.value)} /><div className="help">How many shorts each run makes (1 to 10).</div></div>
             <div className="field"><label>Posts per week</label><input type="number" min={0} max={21} value={form.cadence} placeholder="optional" style={bad === 'cadence' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('cadence', e.target.value)} /><div className="help">Used to suggest posting slots later.</div></div>
           </div>
-          <div className="field" style={{ marginTop: 16 }}><label>Banned topics</label><input value={form.banned} placeholder="e.g. politics, medical advice" onChange={(e) => set('banned', e.target.value)} /><div className="help">Comma separated. These are never picked.</div></div>
+          <div className="field" style={{ marginTop: 16 }}><label>Banned topics</label><textarea rows={2} value={form.banned} placeholder="e.g. politics, medical advice" onChange={(e) => set('banned', e.target.value.replace(/\n/g, ' '))} /><div className="help">Comma separated. These are never picked.</div></div>
         </div>
 
         <div className="row">

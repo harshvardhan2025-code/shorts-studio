@@ -4,11 +4,16 @@ import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { useLatestRun } from '../../../_lib/useLatestRun'
 import { StepDetail } from '../../../_components/StepDetail'
-import { STAGES, profileReady, type AccountView } from '../../../_lib/types'
+import { STAGES, profileReady, type AccountView, type RunSummary } from '../../../_lib/types'
+
+const at = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function PipelinePage() {
   const { id } = useParams<{ id: string }>()
-  const { run, loading, starting, error, start, running } = useLatestRun(id)
+  const [pin, setPin] = useState<string | null>(null) // null = follow the latest run
+  const { run, loading, starting, error, start, running } = useLatestRun(id, pin)
+  const [history, setHistory] = useState<RunSummary[]>([])
+  const [open, setOpen] = useState(false) // run list is collapsed by default
   const [acct, setAcct] = useState<AccountView | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
 
@@ -20,6 +25,18 @@ export default function PipelinePage() {
     })()
   }, [id])
 
+  // Run history: reload when the shown run changes state (started, finished) so every run appears in the list.
+  useEffect(() => {
+    void (async () => {
+      const r = await fetch(`/api/runs?accountId=${id}`, { cache: 'no-store' })
+      if (r.ok) setHistory(await r.json())
+    })()
+  }, [id, run?.id, run?.status, starting])
+
+  const live = history.find((h) => h.status === 'running')
+  const shown = history.find((h) => h.id === run?.id) ?? history[0] // the run being viewed
+  useEffect(() => { if (live && pin && pin !== live.id) setPin(null) }, [live, pin])
+
   // Guardrail: running again while many shorts are still unscheduled usually means wasted work, so ask first.
   async function guardedStart() {
     const cadence = acct?.profile.schedule.cadencePerWeek
@@ -29,7 +46,8 @@ export default function PipelinePage() {
       const n = r.ok ? ((await r.json()) as { counts: { unscheduled: number } }).counts.unscheduled : 0
       if (n >= limit && !window.confirm(`You still have ${n} shorts that are not scheduled (about two weeks of posts). Run the pipeline anyway?\n\nTip: schedule them first on the Schedule page.`)) return
     } catch { /* if the check fails, do not block the run */ }
-    start()
+    const rid = await start()
+    if (rid) { setPin(null); setPicked(null); setOpen(false) }
   }
 
   const ready = !!acct && profileReady(acct.profile)
@@ -55,6 +73,37 @@ export default function PipelinePage() {
       {run?.sample && (
         <div className="banner warn"><span><b>Sample data.</b> Trend research, scripts and videos need AI and video provider keys, which are not connected yet. The results are placeholders to test the flow. Nothing comes from your channel and none of it is saved to your profile.</span></div>)}
 
+      {history.length > 0 && (
+        <div className="card flat" style={{ marginBottom: 16 }}>
+          {/* While a run is going, only that run is shown. Otherwise the list is collapsed until asked for. */}
+          {live ? (
+            <div className="runs" style={{ paddingTop: 10 }}>
+              <div className="runrow on" style={{ cursor: 'default' }}>
+                <span className="when">{at(live.startedAt)}</span>
+                <span className="pill"><span className="spin" style={{ width: 10, height: 10 }} />Running · {live.stage}</span>
+                {live.sample && <span className="pill warn">Sample</span>}
+                <span className="small mute sum">Other runs are hidden until this one finishes</span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button className="runhead" onClick={() => setOpen(!open)} aria-expanded={open}>
+                <span className="sec-t" style={{ margin: 0 }}>Runs <span className="count">{history.length}</span></span>
+                <span className="small mute">{open ? 'Hide runs' : `${shown.id === history[0]!.id ? 'Latest' : 'Viewing'} ${at(shown.startedAt)}`}<span className="chev" aria-hidden>{open ? '▴' : '▾'}</span></span>
+              </button>
+              {open && (
+                <div className="runs">
+                  {history.map((h, i) => (
+                    <button key={h.id} className={'runrow ' + (run?.id === h.id ? 'on' : '')} onClick={() => { setPin(h.id); setPicked(null); setOpen(false) }}>
+                      <span className="when">{at(h.startedAt)}{i === 0 && <span className="pill" style={{ marginLeft: 8 }}>latest</span>}</span>
+                      <span className={'pill ' + (h.status === 'done' ? 'ok' : 'bad')}>{h.status === 'done' ? 'Done' : 'Failed'}</span>
+                      {h.sample && <span className="pill warn">Sample</span>}
+                      <span className="small mute sum">{h.topicCount} {h.topicCount === 1 ? 'topic' : 'topics'} · {h.readyCount} of {h.shortCount} {h.shortCount === 1 ? 'short' : 'shorts'} ready · ${h.costUsd.toFixed(2)}</span>
+                    </button>))}
+                </div>)}
+            </>)}
+        </div>)}
+
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="stepper">
           {STAGES.map((s, i) => (
@@ -76,10 +125,10 @@ export default function PipelinePage() {
           <div className="card" style={{ marginBottom: 16 }}><StepDetail run={run} step={view} accountId={id} /></div>
           {run.status === 'done' && (
             <div className="row">
-              <span className="small mute">Run finished. {ok} of {run.result.shorts.length} shorts are ready and saved in All generated.</span>
+              <span className="small mute">Run finished. {ok} of {run.result.shorts.length} shorts are ready and saved in Shorts.</span>
               <span style={{ display: 'flex', gap: 10 }}>
-                <Link className="btn secondary" href={`/accounts/${id}/shorts`}>All generated</Link>
-                {ok > 0 && <Link className="btn" href={`/accounts/${id}/schedule?run=${run.id}`}>Schedule these {ok} →</Link>}
+                <Link className="btn secondary" href={`/accounts/${id}/shorts?tab=all`}>All shorts</Link>
+                {ok > 0 && <Link className="btn" href={`/accounts/${id}/shorts?run=${run.id}`}>Schedule these {ok} →</Link>}
               </span>
             </div>)}
         </>
