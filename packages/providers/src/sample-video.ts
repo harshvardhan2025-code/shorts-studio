@@ -71,7 +71,7 @@ export const sampleRenderer: Renderer = {
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '26', '-c:a', 'aac', '-b:a', '64k', '-shortest', '-movflags', '+faststart', out,
       ])
       await run(['-ss', '1', '-i', out, '-frames:v', '1', '-q:v', '4', thumb])
-      return { file: new Uint8Array(await readFile(out)), thumb: new Uint8Array(await readFile(thumb)), durationS: +durationS.toFixed(2), firstWordAtS: words[0]?.startS ?? 0, usd: 0 }
+      return { file: new Uint8Array(await readFile(out)), thumb: new Uint8Array(await readFile(thumb)), durationS: +durationS.toFixed(2), firstWordAtS: words[0]?.startS ?? 0, usd: 0, width: 1080, height: 1920 }
     } finally { await rm(dir, { recursive: true, force: true }) }
   },
 }

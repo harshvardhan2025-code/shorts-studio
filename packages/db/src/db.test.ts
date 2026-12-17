@@ -19,7 +19,7 @@ let userId: string
 beforeAll(async () => { await runMigrations(URL) })
 afterAll(async () => { await pg.end() })
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE users, connected_accounts, channel_profiles, past_topics, scheduled_posts, generated_shorts, pipeline_runs RESTART IDENTITY CASCADE`)
+  await db.execute(sql`TRUNCATE users, connected_accounts, channel_profiles, past_topics, scheduled_posts, generated_shorts, pipeline_runs, sessions, free_credit_grants, notifications, post_metrics RESTART IDENTITY CASCADE`)
   userId = (await ensureUser(db, 'a@test.dev')).id
 })
 

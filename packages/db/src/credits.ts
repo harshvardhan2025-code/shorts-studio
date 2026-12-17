@@ -51,6 +51,8 @@ export async function creditBalance(db: Db, userId: string): Promise<number> {
 export interface UsageReport {
   balanceMicros: number
   spent: { todayMicros: number; d7Micros: number; d30Micros: number }
+  /** How many shorts had paid work in each period. */
+  shorts: { today: number; d7: number; d30: number }
   byDay: { day: string; step: string; creditsMicros: number }[]
   byModel: { provider: string; model: string; unit: string; unitPriceUsd: number; calls: number; units: number; costMicros: number; creditsMicros: number; failed: number }[]
   byRun: { runId: string; accountId: string | null; accountTitle: string | null; startedAt: string; shorts: number; calls: number; failed: number; creditsMicros: number }[]
@@ -71,6 +73,9 @@ export async function usageReport(db: Db, userId: string, o: { days: number; acc
     today: sql`coalesce(sum(${usageEvents.creditsMicros}) filter (where ${today}), 0)`,
     d7: sql`coalesce(sum(${usageEvents.creditsMicros}) filter (where ${usageEvents.createdAt} >= ${since(7).toISOString()}::timestamptz), 0)`,
     d30: sql`coalesce(sum(${usageEvents.creditsMicros}) filter (where ${usageEvents.createdAt} >= ${since(30).toISOString()}::timestamptz), 0)`,
+    shortsToday: sql`count(distinct (${usageEvents.runId}, ${usageEvents.shortKey})) filter (where ${usageEvents.shortKey} is not null and ${today})`,
+    shorts7: sql`count(distinct (${usageEvents.runId}, ${usageEvents.shortKey})) filter (where ${usageEvents.shortKey} is not null and ${usageEvents.createdAt} >= ${since(7).toISOString()}::timestamptz)`,
+    shorts30: sql`count(distinct (${usageEvents.runId}, ${usageEvents.shortKey})) filter (where ${usageEvents.shortKey} is not null and ${usageEvents.createdAt} >= ${since(30).toISOString()}::timestamptz)`,
   }).from(usageEvents).where(and(...mine))
 
   const dayExpr = sql<string>`to_char(${usageEvents.createdAt} at time zone ${tz}, 'YYYY-MM-DD')`
@@ -95,6 +100,7 @@ export async function usageReport(db: Db, userId: string, o: { days: number; acc
   return {
     balanceMicros: await creditBalance(db, userId),
     spent: { todayMicros: num(tiles?.today), d7Micros: num(tiles?.d7), d30Micros: num(tiles?.d30) },
+    shorts: { today: num(tiles?.shortsToday), d7: num(tiles?.shorts7), d30: num(tiles?.shorts30) },
     byDay: byDay.map((r) => ({ day: r.day, step: r.step, creditsMicros: num(r.c) })),
     byModel: byModel.map((r) => ({
       provider: r.provider, model: r.model, unit: r.unit, unitPriceUsd: num(r.unitPriceUsd), calls: num(r.calls), units: num(r.units),

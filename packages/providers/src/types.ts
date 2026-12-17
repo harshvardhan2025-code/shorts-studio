@@ -31,7 +31,7 @@ export interface Research { discover(keywords: string[], niche: string, count?: 
 /** One scene of a Basic short: its voice clip (timings inside the clip) and its picture. */
 export interface SceneMedia { audio: Uint8Array; durationS: number; words: WordTiming[]; image: Uint8Array }
 export interface Renderer {
-  render(i: { script: Script; voice: Uint8Array; words: WordTiming[]; clips: Uint8Array[]; scenes?: SceneMedia[] }): Promise<{ file: Uint8Array; thumb: Uint8Array; durationS: number; firstWordAtS: number; usd: number } & Usage>
+  render(i: { script: Script; voice: Uint8Array; words: WordTiming[]; clips: Uint8Array[]; scenes?: SceneMedia[] }): Promise<{ file: Uint8Array; thumb: Uint8Array; durationS: number; firstWordAtS: number; usd: number; width?: number; height?: number; loudnessLufs?: number } & Usage>
 }
 export interface Storage { put(key: string, body: Uint8Array): Promise<void> }
 

@@ -134,24 +134,26 @@ export async function fetchChannelVideos(accessToken: string, max = 50, f: Fetch
 }
 
 export interface UploadInput {
-  file: Uint8Array; title: string; description: string; hashtags: string[]; publishAt: Date
+  file: Uint8Array; title: string; description: string; hashtags: string[]
+  /** When YouTube should make it public. Leave out to publish it at once. */
+  publishAt?: Date
   /** Tells YouTube the video contains AI-made or altered content (the disclosure label). */
   aiGenerated: boolean
 }
 
 /**
- * Upload a video as PRIVATE with a publish time (`status.publishAt`). YouTube then publishes it itself, even if this
- * app is offline, and the video is visible in YouTube Studio where the owner can edit or delete it.
+ * Upload a video. With `publishAt` it goes up PRIVATE and YouTube publishes it at that time, even if this app is
+ * offline; without it the video is public at once. Either way the owner can edit or delete it in YouTube Studio.
  * Costs about 1600 quota units (default quota is 10,000 a day).
  */
 export async function uploadYoutubeVideo(accessToken: string, v: UploadInput, f: Fetch = fetch): Promise<string> {
-  if (v.publishAt.getTime() < Date.now() + 60_000) throw new Error('The publish time must be in the future.')
+  if (v.publishAt && v.publishAt.getTime() < Date.now() + 60_000) throw new Error('The publish time must be in the future.')
   const tags = v.hashtags.map((h) => h.replace(/^#/, '')).filter(Boolean)
   const tagLine = [...new Set([...v.hashtags.map((h) => (h.startsWith('#') ? h : '#' + h)), '#Shorts'])].join(' ')
   const meta = (withSynthetic: boolean) => ({
     snippet: { title: v.title.slice(0, 100), description: `${v.description}\n\n${tagLine}`.trim(), tags, categoryId: '15' },
     status: {
-      privacyStatus: 'private', publishAt: v.publishAt.toISOString(), selfDeclaredMadeForKids: false,
+      ...(v.publishAt ? { privacyStatus: 'private', publishAt: v.publishAt.toISOString() } : { privacyStatus: 'public' }), selfDeclaredMadeForKids: false,
       ...(withSynthetic ? { containsSyntheticMedia: v.aiGenerated } : {}),
     },
   })
@@ -201,4 +203,33 @@ export async function fetchVideoStatuses(accessToken: string, ids: string[], f: 
     for (const it of json.items ?? []) out.set(it.id, { id: it.id, privacyStatus: it.status?.privacyStatus ?? 'unknown', publishAt: it.status?.publishAt })
   }
   return out
+}
+
+/** Views and likes per video. Videos that are gone are left out. */
+export async function fetchVideoViews(accessToken: string, ids: string[], f: Fetch = fetch): Promise<Map<string, { views: number; likes: number }>> {
+  const out = new Map<string, { views: number; likes: number }>()
+  for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50)
+    const res = await f(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${batch.join(',')}`, { headers: { authorization: `Bearer ${accessToken}` } })
+    await assertOk(res, 'read video views')
+    const json = (await res.json()) as { items?: { id: string; statistics?: { viewCount?: string; likeCount?: string } }[] }
+    for (const it of json.items ?? []) out.set(it.id, { views: Number(it.statistics?.viewCount ?? 0), likes: Number(it.statistics?.likeCount ?? 0) })
+  }
+  return out
+}
+
+// ── Sign in with Google (who the person is; no access to their channel) ────────
+
+export function buildLoginUrl(cfg: YtConfig, state: string): string {
+  const q = new URLSearchParams({ client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', scope: 'openid email profile', prompt: 'select_account', state })
+  return `https://accounts.google.com/o/oauth2/v2/auth?${q}`
+}
+
+/** Exchanges a sign-in code and reads who it belongs to, straight from Google over TLS. */
+export async function googleIdentity(cfg: YtConfig, code: string, f: Fetch = fetch): Promise<{ sub: string; email: string; name: string }> {
+  const { accessToken } = await exchangeCode(cfg, code, f)
+  const res = await f('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${accessToken}` } })
+  const u = (await res.json().catch(() => ({}))) as { sub?: string; email?: string; email_verified?: boolean; name?: string }
+  if (!res.ok || !u.sub || !u.email || u.email_verified === false) throw new Error('Google did not confirm your email address.')
+  return { sub: u.sub, email: u.email, name: u.name ?? u.email }
 }

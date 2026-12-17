@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { makeFakeProviders } from '@shorts/providers'
 import { usageItem } from '@shorts/core'
-import { runPipeline, type Profile } from './pipeline'
+import { remakeShort, runPipeline, type Profile } from './pipeline'
 
 const profile: Profile = { name: 'T', niche: 'budget cooking', audience: 'students', tone: 'friendly', language: 'en', bannedTopics: [] }
 const base = { n: 3, capUsdPerShort: 1.2, recentFingerprints: [] }
@@ -85,6 +85,33 @@ describe('pipeline (fake providers)', () => {
     const r = await runPipeline(profile, makeFakeProviders(), { ...base, beforeShort: async () => (++calls > 1 ? 'Not enough credits' : undefined) })
     expect(r.shorts).toHaveLength(1)
     expect(r.stopped).toBe('Not enough credits')
+  })
+  it('makes nothing when every short is required and topics fall short', async () => {
+    const r = await runPipeline({ ...profile, bannedTopics: ['idea'] }, makeFakeProviders(), { ...base, requireAll: true })
+    expect(r.shorts).toEqual([])
+    expect(r.stoppedKind).toBe('no_topics')
+  })
+  it('shows the script while the video is still being made', async () => {
+    let early = false
+    await runPipeline(profile, makeFakeProviders(), { ...base, n: 1, onUpdate: (r) => { const s = r.shorts[0]; if (s?.script && s.checks.length === 0) early = true } })
+    expect(early).toBe(true)
+  })
+  it('keeps the video of a short that needs attention, so it can be watched', async () => {
+    const p = makeFakeProviders({ failScripts: 'always' })
+    const saved: string[] = []
+    p.storage.put = async (k) => { saved.push(k) }
+    const r = await runPipeline(profile, p, { ...base, n: 1 })
+    expect(saved).toEqual([r.shorts[0]!.videoKey])
+  })
+  it("puts the user's notes into the script request when remaking", async () => {
+    const p = makeFakeProviders()
+    const asked: string[] = []
+    const json = p.llm.json
+    p.llm.json = (async (o: Parameters<typeof json>[0]) => { if (o.task === 'script') asked.push(o.prompt); return json(o) }) as typeof json
+    const first = await runPipeline(profile, makeFakeProviders(), { ...base, n: 1 })
+    const s = await remakeShort(profile, first.shorts[0]!.topic, p, { capUsdPerShort: 1.2, recentFingerprints: [], notes: 'Stronger first line' })
+    expect(s.state).toBe('ready')
+    expect(asked[0]).toContain('Stronger first line')
   })
   it('returns fewer shorts when topics are banned', async () => {
     const r = await runPipeline({ ...profile, bannedTopics: ['idea'] }, makeFakeProviders(), base)

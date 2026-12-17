@@ -1,10 +1,13 @@
 'use client'
 import { Fragment, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Dialog, Spin } from '../_components/ui'
+import { BASIC_SHORT_CREDITS, PRO_SHORT_CREDITS } from '@shorts/core/publishing'
 
 interface Report {
   balanceMicros: number
   spent: { todayMicros: number; d7Micros: number; d30Micros: number }
+  shorts: { today: number; d7: number; d30: number }
   byDay: { day: string; step: string; creditsMicros: number }[]
   byModel: { provider: string; model: string; unit: string; unitPriceUsd: number; calls: number; units: number; costMicros: number; creditsMicros: number; failed: number }[]
   byRun: { runId: string; accountId: string | null; accountTitle: string | null; startedAt: string; shorts: number; calls: number; failed: number; creditsMicros: number }[]
@@ -17,9 +20,9 @@ const cr = (micros: number) => (micros / 1e6).toFixed(4)
 
 // Chart groups, in fixed order. Colours: validated categorical slots 1-4 (dark) against the card surface.
 const GROUPS = [
-  { key: 'writing', label: 'Topics & scripts (Gemini)', color: '#338ced', steps: ['discover', 'script', 'policy'] },
-  { key: 'voice', label: 'Voice', color: '#e76624', steps: ['voice'] },
-  { key: 'timings', label: 'Caption timings', color: '#00a888', steps: ['timings'] },
+  { key: 'writing', label: 'Topics & scripts', color: '#8762ec', steps: ['discover', 'script', 'policy'] },
+  { key: 'voice', label: 'Voice', color: '#dd4f8f', steps: ['voice'] },
+  { key: 'timings', label: 'Caption timings', color: '#14a39c', steps: ['timings'] },
   { key: 'image', label: 'Pictures', color: '#d28e05', steps: ['image', 'render'] },
 ] as const
 const groupOf = (step: string) => GROUPS.find((g) => (g.steps as readonly string[]).includes(step)) ?? GROUPS[0]
@@ -110,6 +113,8 @@ export default function UsagePage() {
   const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [buy, setBuy] = useState(false)
+  const [amount, setAmount] = useState(10)
   const [open, setOpen] = useState<string | null>(null)
   const [lines, setLines] = useState<Record<string, RunLine[]>>({})
 
@@ -129,7 +134,20 @@ export default function UsagePage() {
 
   async function addCredits() {
     setAdding(true)
-    try { await fetch('/api/usage/credits', { method: 'POST' }); await load(); router.refresh() } finally { setAdding(false) }
+    try {
+      const r = await fetch('/api/usage/credits', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount }) })
+      if (r.ok) { setBuy(false); await load(); router.refresh() } else setError('Could not add credits. Enter a whole number from 1 to 500.')
+    } finally { setAdding(false) }
+  }
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('add') === '1') setBuy(true) }, [])
+  function downloadCsv() {
+    if (!report) return
+    const rows = [['day', 'step', 'credits'], ...report.byDay.map((r) => [r.day, r.step, (r.creditsMicros / 1e6).toFixed(6)])]
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(',')).join('\n')], { type: 'text/csv' }))
+    a.download = `usage-${days}-days.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
   }
   async function toggleRun(runId: string) {
     if (open === runId) { setOpen(null); return }
@@ -140,15 +158,18 @@ export default function UsagePage() {
     }
   }
 
-  const spent = report?.byModel.reduce((a, m) => a + m.creditsMicros, 0) ?? 0
   const balance = report?.balanceMicros ?? 0
+  const usd = balance / 1e6
+  const enough = (each: number) => Math.max(0, Math.floor(usd / each))
+  const spentBy = GROUPS.map((g) => ({ ...g, micros: (report?.byDay ?? []).filter((r) => groupOf(r.step).key === g.key).reduce((a, r) => a + r.creditsMicros, 0) }))
+  const spentAll = spentBy.reduce((a, g) => a + g.micros, 0)
 
   return (
     <main className="wrap">
       <div className="ph">
-        <div><div className="eyebrow">Account</div><h1>Usage</h1>
-          <p>Every paid model call is recorded with its price and taken from your credits. 1 credit = $1. Failed shorts still use credits, because the provider charged for those calls.</p></div>
-        <button className="btn" onClick={() => void addCredits()} disabled={adding}>{adding && <span className="spin" />}Add 5 test credits</button>
+        <div><h1>Credits and usage</h1>
+          <p>You pay only for what is made. 1 credit = $1, and each AI call is taken at its real cost, including calls for shorts that did not finish.</p></div>
+        <button type="button" className="btn" onClick={() => setBuy(true)}>Add credits</button>
       </div>
 
       {error && <div className="banner bad"><span>{error}</span></div>}
@@ -167,10 +188,10 @@ export default function UsagePage() {
       </div>
 
       <div className="grid g4" style={{ marginBottom: 16 }}>
-        <div className="tile"><b>{cr(balance)}</b><span>credits left</span></div>
-        <div className="tile"><b>{cr(report?.spent.todayMicros ?? 0)}</b><span>used today</span></div>
-        <div className="tile"><b>{cr(report?.spent.d7Micros ?? 0)}</b><span>used in 7 days</span></div>
-        <div className="tile"><b>{cr(report?.spent.d30Micros ?? 0)}</b><span>used in 30 days</span></div>
+        <div className="tile"><b>{usd.toFixed(2)}</b><span>Balance. Enough for about {enough(BASIC_SHORT_CREDITS)} Basic shorts{enough(PRO_SHORT_CREDITS.min) > 0 ? ` or up to ${enough(PRO_SHORT_CREDITS.min)} Pro (coming soon)` : ''}.</span></div>
+        <div className="tile"><b>{cr(report?.spent.todayMicros ?? 0)}</b><span>Today · {report?.shorts.today ?? 0} shorts</span></div>
+        <div className="tile"><b>{cr(report?.spent.d7Micros ?? 0)}</b><span>Last 7 days · {report?.shorts.d7 ?? 0} shorts</span></div>
+        <div className="tile"><b>{cr(report?.spent.d30Micros ?? 0)}</b><span>Last 30 days · {report?.shorts.d30 ?? 0} shorts</span></div>
       </div>
 
       <section className="card" style={{ marginBottom: 16 }}>
@@ -178,24 +199,22 @@ export default function UsagePage() {
         {report ? <SpendChart report={report} days={days} /> : <p className="mute small">Loading…</p>}
       </section>
 
-      <section className="card" style={{ marginBottom: 16 }}>
-        <h2 className="sec-t">By model</h2>
-        <p className="small mute" style={{ margin: 0 }}>What each model costs and how much of your spend went to it in the last {days} days.</p>
-        {report && report.byModel.length === 0 ? <p className="small mute">No paid calls in this period.</p> : (
-          <div className="tblwrap"><table>
-            <thead><tr><th>Model</th><th>Price</th><th className="num">Calls</th><th className="num">Units</th><th className="num">Credits</th><th className="num">Share</th><th className="num">Failed</th></tr></thead>
-            <tbody>{report?.byModel.map((m) => (
-              <tr key={`${m.model}-${m.unit}`}>
-                <td><b>{m.model}</b><div className="tiny mute">{m.provider}</div></td>
-                <td className="small">{unitPrice(m.unit, m.unitPriceUsd)}</td>
-                <td className="num">{m.calls}</td>
-                <td className="num">{Math.round(m.units).toLocaleString('en-IN')} <span className="tiny mute">{UNIT_LABEL[m.unit] ?? m.unit}</span></td>
-                <td className="num"><b>{cr(m.creditsMicros)}</b></td>
-                <td className="num">{spent ? Math.round((m.creditsMicros / spent) * 100) : 0}%</td>
-                <td className="num">{m.failed ? <span className="pill bad">{m.failed}</span> : <span className="mute">0</span>}</td>
-              </tr>))}
-            </tbody></table></div>)}
-      </section>
+      <div className="grid g2" style={{ marginBottom: 16, alignItems: 'start' }}>
+        <section className="card">
+          <h2 className="sec-t">Where your credits went</h2>
+          <p className="small mute">Last {days} days</p>
+          {spentAll === 0 ? <p className="small mute">No spend in this period.</p> : spentBy.map((g) => (
+            <div key={g.key} className="stat" style={{ marginBottom: 12 }}>
+              <div><span>{g.label}</span><b>{cr(g.micros)} · {Math.round((g.micros / spentAll) * 100)}%</b></div>
+              <div className="bar"><i style={{ width: `${(g.micros / spentAll) * 100}%`, background: g.color }} /></div>
+            </div>))}
+        </section>
+        <section className="card">
+          <h2 className="sec-t">What a short costs</h2>
+          <dl className="kv"><dt>Basic</dt><dd>About {BASIC_SHORT_CREDITS} credits</dd><dt>Pro</dt><dd>{PRO_SHORT_CREDITS.min} to {PRO_SHORT_CREDITS.max} credits (coming soon)</dd></dl>
+          <button type="button" className="btn secondary" style={{ marginTop: 16 }} disabled={!report?.byDay.length} onClick={downloadCsv}>Download CSV</button>
+        </section>
+      </div>
 
       <section className="card">
         <h2 className="sec-t">By run</h2>
@@ -220,6 +239,19 @@ export default function UsagePage() {
               </Fragment>))}
             </tbody></table></div>)}
       </section>
+
+      <Dialog open={buy} onClose={() => setBuy(false)} title="Add credits">
+        <p className="small mute">Test credits only for now: no payment is taken. Credits do not expire.</p>
+        <div className="grid g2">
+          {[5, 10, 25, 50].map((n) => (
+            <button key={n} type="button" className="tab" aria-pressed={amount === n} style={{ borderRadius: 14, flexDirection: 'column', gap: 2, padding: 12, ...(amount === n ? { borderColor: 'var(--acc)', background: 'var(--sel)', color: 'var(--ink)' } : {}) }} onClick={() => setAmount(n)}>
+              <b>{n} credits</b><span className="tiny">about {Math.floor(n / BASIC_SHORT_CREDITS)} Basic · up to {Math.floor(n / PRO_SHORT_CREDITS.min)} Pro</span>
+            </button>))}
+        </div>
+        <label className="field-sm" style={{ marginTop: 12 }}><span>Other amount</span><input type="number" min={1} max={500} value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></label>
+        <p>New balance: <b>{(usd + (amount || 0)).toFixed(2)} credits</b></p>
+        <button type="button" className="btn" onClick={() => void addCredits()} disabled={adding || !(amount >= 1)}><Spin on={adding} />Add {amount || 0} test credits</button>
+      </Dialog>
     </main>
   )
 }

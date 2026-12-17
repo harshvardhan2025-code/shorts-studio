@@ -1,0 +1,169 @@
+'use client'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { checkColumns, CHECK_COLUMNS } from '@shorts/core/publishing'
+import { RunSetup, type RunSetupProps } from '../../../../_components/RunSetup'
+import { ScheduleList } from '../../../../_components/ScheduleList'
+import { ScriptPanel, type ScriptInfo } from '../../../../_components/ScriptPanel'
+import { currentStep, Tracker, type Step } from '../../../../_components/Tracker'
+import { api, Dialog } from '../../../../_components/ui'
+import { credits, fmt, plural, when, type LibItem, type RunShort, type RunView, type TopicCard } from '../../../../_lib/types'
+
+const PROGRESS: Record<string, string> = {
+  queued: 'Queued. Script comes first, then video.', scripting: 'Writing the script', voicing: 'Script ready, making the voice',
+  visuals: 'Script and voice ready, making pictures', rendering: 'Putting the video together', checking: 'Checking the video',
+  ready: 'Ready', needs_attention: 'Needs attention', failed: 'Could not be made', remaking: 'Being remade', not_made: 'Not made',
+}
+const FIT = { high: 'High', medium: 'Medium', low: 'Low' }
+const PCT = { high: 100, medium: 66, low: 33 }
+
+export function RunScreen({ initial, items, setup, connected }: { initial: RunView; items: LibItem[]; setup: RunSetupProps; connected: boolean }) {
+  const router = useRouter()
+  const [view, setView] = useState(initial)
+  const [picked, setPicked] = useState<Step | null>(null)
+  const [why, setWhy] = useState<TopicCard | null>(null)
+  const [script, setScript] = useState<ScriptInfo | null>(null)
+  useEffect(() => setView(initial), [initial])
+
+  useEffect(() => {
+    if (view.status !== 'running') return
+    const t = setInterval(async () => {
+      const r = await api('GET', `/api/runs/${view.id}?accountId=${view.accountId}`)
+      if (!r.ok) return
+      const next = r.data as unknown as RunView
+      setView(next)
+      if (next.status !== 'running') router.refresh()
+    }, 1500)
+    return () => clearInterval(t)
+  }, [view.status, view.id, view.accountId, router])
+
+  const base = `/accounts/${view.accountId}`
+  const step = picked ?? currentStep(view)
+  const openScript = (s: RunShort) => setScript({ title: s.title, script: s.script, durationS: s.durationS, language: s.language, status: PROGRESS[s.state] ?? s.state })
+  const maxViews = Math.max(1, ...view.topics.map((t) => t.stats?.views30 ?? 0))
+  const maxChannels = Math.max(1, ...view.topics.map((t) => t.stats?.channels ?? 0))
+  const running = view.status === 'running'
+  const made = view.shorts.filter((s) => s.shortId).length
+
+  return (
+    <>
+      <div className="ph">
+        <div><h1>Run {view.number}</h1><p>{when(view.startedAt)} · {plural(view.planned, 'short')}{view.sample ? ' · sample run' : ''}{view.costUsd > 0 && !view.sample ? ` · ${credits(view.costUsd)} credits used` : ''}</p></div>
+        {view.otherRuns.length > 1 && (
+          <label className="field-sm"><span>Show run</span>
+            <select value={view.id} onChange={(e) => router.push(`${base}/runs/${e.target.value}`)}>
+              {view.otherRuns.map((r) => <option key={r.id} value={r.id}>Run {r.number}</option>)}
+            </select></label>)}
+      </div>
+
+      <Tracker view={view} shown={step} onPick={setPicked} />
+
+      {!running && (view.stopped || view.error) && (
+        <div className="banner bad">
+          <span><b>Run stopped.</b> {view.stopped ?? view.error} Only the AI calls already made are charged{made ? `; ${plural(made, 'short')} kept` : ''}.</span>
+          <span className="btns">
+            {view.stoppedKind === 'no_topics' && <Link className="btn secondary sm" href={`${base}/profile`}>Edit profile</Link>}
+            <RunSetup {...setup} label={view.stoppedKind === 'no_topics' ? 'Try again' : 'Run again'} />
+          </span>
+        </div>)}
+      {running && <p className="small mute" role="status">About {view.minutesLeft} min left. You can leave this page; you are told when shorts are ready.</p>}
+
+      {step === 'discover' && (
+        view.topics.length === 0 ? <div className="empty"><h3>{running ? 'Looking for topics' : 'No topics found'}</h3><p>{running ? 'Checking what is working in your niche.' : 'This run stopped before it had topics.'}</p></div> : (
+          <div className="grid g3">
+            {view.topics.map((t) => (
+              <div key={t.id} className="card">
+                <div className="btns" style={{ marginBottom: 10 }}>
+                  {t.picked && <span className="pill ok">Picked</span>}
+                  {t.tags.map((x) => <span key={x} className="pill plain">{x}</span>)}
+                </div>
+                <b>{t.title}</b>
+                {t.stats ? (
+                  <div className="stack" style={{ marginTop: 12, gap: 8 }}>
+                    <Stat label="Views, last 30 days" value={fmt(t.stats.views30)} pct={(t.stats.views30 / maxViews) * 100} />
+                    <Stat label="Channels posting it" value={String(t.stats.channels)} pct={(t.stats.channels / maxChannels) * 100} />
+                    <Stat label="Fit to your niche" value={FIT[t.stats.fit]} pct={PCT[t.stats.fit]} />
+                    <Stat label="Freshness" value={t.stats.freshDays === null ? 'Unknown' : `${plural(t.stats.freshDays, 'day')} old`} pct={t.stats.freshDays === null ? 0 : Math.max(5, 100 - (t.stats.freshDays / 30) * 100)} />
+                  </div>
+                ) : <p className="small mute">No view numbers for this topic (sample data).</p>}
+                <button type="button" className="btn secondary sm" style={{ marginTop: 14 }} onClick={() => setWhy(t)}>Why this topic</button>
+              </div>))}
+          </div>))}
+
+      {step === 'generate' && (
+        <div className="stack">
+          {view.shorts.length === 0 && <div className="empty"><h3>{running ? 'Waiting for topics' : 'No shorts were made'}</h3></div>}
+          {view.shorts.map((s) => (
+            <div key={s.topicTitle} className="card line">
+              <div className="grow"><b>{s.title}</b><div className="small mute">{PROGRESS[s.state] ?? s.state}{s.error ? `: ${s.error}` : ''}</div></div>
+              {running && !['ready', 'needs_attention', 'failed'].includes(s.state) && s.state !== 'queued' && <span className="spin" aria-hidden />}
+              {s.script && <button type="button" className="btn secondary sm" onClick={() => openScript(s)}>See script</button>}
+            </div>))}
+        </div>)}
+
+      {step === 'checks' && (
+        <>
+          <p className="small mute">Every short is tested. One that fails is redone once; if it fails twice it needs your attention.</p>
+          <div className="tblwrap"><table>
+            <thead><tr><th>Short</th>{CHECK_COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}<th>Result</th></tr></thead>
+            <tbody>{view.shorts.map((s) => {
+              const { columns, others } = checkColumns(s.checks)
+              return (
+                <tr key={s.topicTitle}>
+                  <td><b>{s.title}</b>{others.map((o) => <div key={o.check} className="small" style={{ color: 'var(--bad)' }}>Blocked: {o.detail}</div>)}</td>
+                  {columns.map((c) => (
+                    <td key={c.key}>{!c.result ? <span className="mute small">Not checked</span> : c.result.level === 'fail' ? <span className="pill bad">{c.result.detail}</span> : <span className="pill ok">Pass</span>}</td>))}
+                  <td><span className={'pill ' + (s.state === 'ready' ? 'ok' : s.state === 'needs_attention' ? 'warn' : s.state === 'failed' ? 'bad' : 'plain')}>{PROGRESS[s.state] ?? s.state}</span></td>
+                </tr>)
+            })}</tbody>
+          </table></div>
+          {!running && made > 0 && <div className="btns" style={{ marginTop: 16 }}>
+            {items.some((i) => i.status === 'ready')
+              ? <Link className="btn" href={`${base}/shorts/${[...items].reverse().find((i) => i.status === 'ready')!.id}`}>Watch and choose shorts</Link>
+              : <Link className="btn" href={`${base}/shorts?tab=attention`}>Open shorts that need attention</Link>}
+          </div>}
+        </>)}
+
+      {step === 'schedule' && (
+        items.length === 0 ? <div className="empty"><h3>Nothing to schedule yet</h3><p>Finished shorts appear here.</p></div>
+          : <ScheduleList accountId={view.accountId} items={items} connected={connected} backHref={`${base}/shorts`} />)}
+
+      <ScriptPanel info={script} onClose={() => setScript(null)} />
+      <Dialog open={!!why} onClose={() => setWhy(null)} title="Why this topic" side>
+        {why && (
+          <>
+            <h3>{why.title}</h3>
+            <p className="mute">{why.angle}</p>
+            {why.stats ? (
+              <ul className="small">
+                <li>{fmt(why.stats.views30)} views in 30 days across {plural(why.stats.channels, 'channel')}.</li>
+                <li>Fit to your niche: {FIT[why.stats.fit]}. {why.fitReason}</li>
+                {why.stats.freshDays !== null && <li>Newest video is {plural(why.stats.freshDays, 'day')} old.</li>}
+              </ul>
+            ) : <p className="small mute">This is a sample topic, so there is no view data.</p>}
+            <div className="sub"><div className="tiny mute">Hook idea</div>{why.hook}</div>
+            {why.evidence.length > 0 && <>
+              <h3 className="sec-t" style={{ marginTop: 16 }}>Source videos</h3>
+              {why.evidence.slice(0, 5).map((e) => (
+                <div key={e.videoId} className="sub">
+                  <b className="small">{e.title}</b>
+                  <div className="tiny mute">{e.channel} · {fmt(e.views)} views · {plural(e.ageDays, 'day')} old</div>
+                  <a className="small" href={`https://www.youtube.com/watch?v=${e.videoId}`} target="_blank" rel="noreferrer">Open on YouTube</a>
+                </div>))}
+            </>}
+            {!why.evidence.length && why.sources.map((u, i) => <p key={u} className="small"><a href={u} target="_blank" rel="noreferrer">Source {i + 1}</a></p>)}
+          </>)}
+      </Dialog>
+    </>
+  )
+}
+
+function Stat({ label, value, pct }: { label: string; value: string; pct: number }) {
+  return (
+    <div className="stat">
+      <div><span>{label}</span><b>{value}</b></div>
+      <div className="bar"><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></div>
+    </div>
+  )
+}

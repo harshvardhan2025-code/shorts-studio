@@ -13,6 +13,10 @@ export interface CheckInput {
   recentFingerprints: string[]
   policy: { ok: boolean; reason?: string }
   loudnessLufs?: number
+  /** Picture size of the finished video, when the renderer reports it. */
+  width?: number
+  height?: number
+  fileBytes?: number
 }
 
 /** Split into lines of at most `max` characters (code points, so Devanagari is safe). */
@@ -55,8 +59,10 @@ export function runChecks(i: CheckInput): CheckResult[] {
     r('policy', i.policy.ok, i.policy.reason ?? 'policy check failed'),
   ]
   if (i.loudnessLufs !== undefined) {
-    out.push(r('audio', Math.abs(i.loudnessLufs + 14) <= 2, `loudness ${i.loudnessLufs} LUFS, want about -14`, 'warn'))
+    out.push(r('audio', Math.abs(i.loudnessLufs + 14) <= 3, i.loudnessLufs < -14 ? 'Quiet audio' : 'Audio too loud'))
   }
+  if (i.width !== undefined && i.height !== undefined) out.push(r('format', i.width * 16 === i.height * 9, `${i.width}x${i.height} is not 9:16`))
+  if (i.fileBytes !== undefined) out.push(r('file', i.fileBytes > 0, 'the video file is empty'))
   return out
 }
 
@@ -66,7 +72,7 @@ export const hasFailure = (rs: CheckResult[]): boolean => rs.some((x) => x.level
 export function redoStepFor(rs: CheckResult[]): 'scripting' | 'voicing' | 'visuals' {
   const f = rs.find((x) => x.level === 'fail')?.check
   if (f === 'visual_coverage') return 'visuals'
-  if (f === 'length' || f === 'hook_timing') return 'voicing'
+  if (f === 'length' || f === 'hook_timing' || f === 'audio') return 'voicing'
   return 'scripting'
 }
 

@@ -1,16 +1,8 @@
-import type { ResearchReport } from '@shorts/core'
-
 export type Level = 'pass' | 'warn' | 'fail'
-export interface Topic { id: string; title: string; score: number; sources: string[] }
-export interface Short {
-  id: string; topic: Topic; state: string; attempts: number; durationS?: number; costUsd: number; aiGenerated: boolean; videoKey?: string
-  usage?: { step: string; costUsd: number }[]
-  checks: { check: string; level: Level; detail: string }[]; script?: { title: string; hook: string; cta: string; description: string; hashtags: string[]; beats: { text: string; onScreen?: string; visual: { kind: string; query: string } }[] }; error?: string
-}
-export interface Run {
-  id: string; sample?: boolean; media?: 'basic' | 'sample'; status: 'running' | 'done' | 'failed'; stage: string; error?: string; startedAt: string
-  profile?: { name: string; niche: string; audience: string; tone: string; language: string; bannedTopics: string[] }
-  result: { enrich?: { keywords: string[]; competitors: string[]; pillars: string[] }; topics: Topic[]; selected: Topic[]; shorts: Short[]; discoverUsd: number; research?: ResearchReport; stopped?: string }
+export interface Check { check: string; level: Level; detail: string }
+export interface Script {
+  title: string; language?: string; hook: string; cta: string; description: string; caption?: string; hashtags: string[]
+  beats: { text: string; onScreen?: string; visual: { kind: string; query: string; prompt?: string } }[]
 }
 export interface Profile {
   name: string; niche: string; audience: string; tone: string; language: string; keywords: string[]; bannedTopics: string[]
@@ -21,32 +13,49 @@ export interface AccountView {
   info: { thumbnail?: string; subscribers?: number; videos: number; views: number; description?: string }; linkedAt: string; profile: Profile
 }
 
-export const STAGES = ['Discover', 'Generate', 'Checks']
+export interface PostView {
+  id: string; status: 'queued' | 'uploading' | 'scheduled' | 'published' | 'failed' | 'deleted_on_platform'
+  publishAt: string; platformVideoId: string | null; error: string | null; delayed: boolean
+  /** Too late to move or cancel: it is uploading or already on YouTube. */
+  locked: boolean
+}
+
+/** One short of a channel, as the screens show it. */
+export interface LibItem {
+  id: string; accountId: string; runId: string; runNumber: number | null; sample: boolean; title: string; topicTitle: string; hook: string
+  description: string; hashtags: string[]; script: Script | null; durationS: number | null; aiGenerated: boolean; checks: Check[]; error: string | null
+  createdAt: string; videoFile: string | null
+  status: 'ready' | 'scheduled' | 'published' | 'attention' | 'remaking' | 'failed'
+  label: string; tone: '' | 'ok' | 'warn' | 'bad'
+  post: PostView | null
+  /** The next free time for a ready short. */
+  suggested: string | null
+}
+
+export interface RunLine { id: string; number: number; startedAt: string; shortCount: number; sample: boolean; label: string; tone: '' | 'ok' | 'warn' | 'bad' | 'sky' | 'plain' }
+
+export interface TopicCard {
+  id: string; title: string; angle: string; hook: string; picked: boolean; score: number; sources: string[]; tags: string[]
+  stats: { views30: number; channels: number; fit: 'high' | 'medium' | 'low'; freshDays: number | null } | null
+  fitReason: string | null
+  evidence: { videoId: string; title: string; channel: string; views: number; ageDays: number }[]
+}
+export interface RunShort {
+  topicTitle: string; shortId: string | null; title: string; state: string; script: Script | null; durationS: number | null; checks: Check[]; error: string | null; language: string
+}
+export interface RunView {
+  id: string; accountId: string; number: number; status: 'running' | 'done' | 'failed'; sample: boolean; basic: boolean; startedAt: string
+  error: string | null; stopped: string | null; stoppedKind: 'no_topics' | 'credits' | null; planned: number; costUsd: number
+  topics: TopicCard[]; shorts: RunShort[]; minutesLeft: number | null; otherRuns: { id: string; number: number }[]
+}
+
 export const fmt = (n?: number) => (n === undefined ? 'hidden' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n))
-export const stateTone = (s: string) => (s === 'ready' ? 'ok' : s === 'needs_attention' ? 'warn' : s === 'failed' ? 'bad' : '')
 export const platformName = (p: string) => (p === 'youtube' ? 'YouTube' : 'Instagram')
 export const profileReady = (p: { name: string; niche: string }) => !!p.name.trim() && !!p.niche.trim()
-
-export interface Post {
-  id: string; title: string; publishAt: string; status: 'uploading' | 'scheduled' | 'published' | 'failed' | 'deleted_on_platform'
-  platformVideoId: string | null; error: string | null; videoFile: string
-}
-
-/** A saved short from the library API, with the post that currently holds it (if any). */
-export interface LibShort {
-  id: string; runId: string; sample: boolean; title: string; topicTitle: string; hook: string; description: string; hashtags: string[]
-  state: string; aiGenerated: boolean; durationS: number | null; costUsd: number; error: string | null; videoFile: string | null; createdAt: string
-  checks: { check: string; level: Level; detail: string }[]
-  post: { id: string; status: Post['status']; publishAt: string; platformVideoId: string | null } | null
-}
-export interface Library {
-  shorts: LibShort[]
-  counts: { all: number; unscheduled: number; scheduled: number; published: number; attention: number }
-  runs: { id: string; createdAt: string; count: number; sample: boolean }[]
-}
-
-/** One line of the run history. */
-export interface RunSummary {
-  id: string; status: 'running' | 'done' | 'failed'; stage: string; sample: boolean; startedAt: string; finishedAt: string | null; error: string | null
-  topicCount: number; shortCount: number; readyCount: number; costUsd: number
-}
+// Written out by hand: Node and the browser punctuate toLocaleString differently, which breaks hydration.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const day = (iso: string) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}` }
+export const when = (iso: string) => { const d = new Date(iso); return `${DAYS[d.getDay()]} ${day(iso)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+export const credits = (usd: number, digits = 2) => usd.toFixed(digits)
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

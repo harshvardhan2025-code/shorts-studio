@@ -18,6 +18,12 @@ export interface RunOptions {
   n: number; capUsdPerShort: number; recentFingerprints: string[]; retries?: number; log?: (m: string) => void; onUpdate?: (r: RunResult) => void
   /** Asked before each short. A returned reason (e.g. not enough credits) stops the run there. */
   beforeShort?: () => Promise<string | undefined>
+  /** Make no shorts at all unless there are enough good topics for every one. */
+  requireAll?: boolean
+  /** What the user asked to change, when a short is remade. */
+  notes?: string
+  /** Changes the picture seed, so a remake draws new pictures. */
+  seedSalt?: string
 }
 export interface Enrichment { keywords: string[]; competitors: string[]; pillars: string[] }
 export interface RunResult {
@@ -26,6 +32,7 @@ export interface RunResult {
   discoverUsage?: UsageItem[]
   /** Why the run stopped before making every selected short. */
   stopped?: string
+  stoppedKind?: 'no_topics' | 'credits'
 }
 
 /** Scene 1 is the hook plus beat 1 (one picture), then one scene per beat. */
@@ -68,10 +75,16 @@ export async function runPipeline(profile: Profile, p: Providers, opts: RunOptio
   log('select')
   const selected = selectTopics(topics, { n: o.n, banned: profile.bannedTopics, recent: o.recentFingerprints })
   result.selected = selected
+  if (o.requireAll && selected.length < o.n) {
+    result.stoppedKind = 'no_topics'
+    result.stopped = `Fewer than ${o.n} topics passed: most ideas were outside your niche, on banned topics or too close to recent shorts.`
+    log('stopped'); log('done')
+    return result
+  }
 
   for (const t of selected) {
     const stop = await o.beforeShort?.()
-    if (stop) { result.stopped = stop; log('stopped'); break }
+    if (stop) { result.stopped = stop; result.stoppedKind = 'credits'; log('stopped'); break }
     await produceShort(profile, t, p, o, result.shorts)
   }
   log('done')
@@ -93,6 +106,11 @@ async function retry<T>(n: number, fn: () => Promise<T>): Promise<T> {
   throw last
 }
 
+/** Makes one short again for the same topic, with the user's notes and what the checks found. */
+export async function remakeShort(profile: Profile, topic: Topic, p: Providers, opts: Omit<RunOptions, 'n'>): Promise<Short> {
+  return produceShort(profile, topic, p, { ...opts, n: 1 }, [])
+}
+
 async function produceShort(profile: Profile, topic: Topic, p: Providers, o: RunOptions, shorts: Short[]): Promise<Short> {
   const log = o.log ?? (() => {})
   const meter = new Meter(o.capUsdPerShort)
@@ -106,7 +124,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
   let clips: { id: string; bytes: Uint8Array }[] = []
   let aiClips = 0
   let from: RedoStep = 'scripting'
-  const seed = seedOf(topic.fingerprint || topic.title)
+  const seed = seedOf((topic.fingerprint || topic.title) + (o.seedSalt ?? ''))
   /** A redo that keeps the picture description doesn't pay for the same picture twice. */
   const imageCache = new Map<string, Uint8Array>()
 
@@ -117,8 +135,10 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
         script = (await retry(tries, () => meter.call('llm', ESTIMATE.llm, () => p.llm.json({
           task: 'script', model: 'smart', schema: ScriptSchema, attempt: short.attempts + 1,
           system: `Write a ${profile.language} vertical short script. Tone: ${profile.tone}. Audience: ${profile.audience}.`,
-          prompt: `${topic.title}. Angle: ${topic.angle}. Hook idea: ${topic.hook}`,
+          prompt: `${topic.title}. Angle: ${topic.angle}. Hook idea: ${topic.hook}${o.notes ? `\nChange this compared with the last version: ${o.notes}` : ''}`,
         })))).data
+        // Shown to the user as soon as it is written, while the video is still being made.
+        short.script = script; log(`${short.id} script ready`)
       }
       if (from === 'scripting' || from === 'voicing') {
         short.state = 'voicing'; log(`${short.id} voice`)
@@ -180,6 +200,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       short.checks = runChecks({
         script: script!, durationS: out.durationS, firstWordAtS: out.firstWordAtS, clips: clips.map((c) => c.id),
         topicFingerprint: topic.fingerprint, recentFingerprints: o.recentFingerprints, policy,
+        width: out.width, height: out.height, loudnessLufs: out.loudnessLufs, fileBytes: out.file.byteLength,
       })
       short.script = script; short.durationS = out.durationS
       short.aiGenerated = isAiGenerated({ aiClips, aiVoice: true })
@@ -192,7 +213,12 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       }
       const redo = redoStepFor(short.checks)
       short.state = nextState('checking', { type: 'checks_fail', redo }, short.attempts)
-      if (short.state === 'needs_attention') break
+      if (short.state === 'needs_attention') {
+        // Kept so the user can watch what was wrong. Only ready shorts can ever be scheduled.
+        short.videoKey = `${short.id}-v${short.attempts}.mp4`
+        await p.storage.put(short.videoKey, out.file)
+        break
+      }
       from = redo
     }
   } catch (e) {

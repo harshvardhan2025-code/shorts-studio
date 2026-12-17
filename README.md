@@ -98,7 +98,7 @@ These are git-ignored on purpose, so a fresh machine starts clean:
 - **Different port or host:** change the port in the `dev` script in `package.json`, then set `GOOGLE_REDIRECT_URI` to match and register that exact URI in Google Cloud.
 - **Different database:** set `DATABASE_URL` to your Postgres (needs the `pgvector` extension) and run `pnpm db:migrate`.
 - **Real AI providers:** set `PROVIDERS` and the matching keys (`ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `ELEVENLABS_API_KEY`, ...) in `.env`. Spend per short is capped by `MAX_USD_PER_SHORT`.
-- **Production hosting:** the database is Postgres on Aiven (see [docs/database.md](docs/database.md)); web app hosting is not decided. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet (sign-in, worker, scheduling).
+- **Production hosting:** the database is Postgres on Aiven (see [docs/database.md](docs/database.md)); web app hosting is not decided. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet. Sign-in is with Google and uses the same OAuth client and redirect URI as channel linking. Scheduled shorts are uploaded by the running web server, so keep it on (`SCHEDULER=off` stops a machine from publishing).
 
 ## Troubleshooting
 

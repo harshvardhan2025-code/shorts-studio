@@ -46,8 +46,8 @@ export function withExplore(base: Providers, d: ExploreDeps): Providers {
   /** Gemini calls made since the last charge, as usage for `step` (input and output tokens priced separately). */
   const charge = (step: UsageStep) => {
     const usage = (d.gemini.drainUsage?.() ?? []).flatMap((u) => [
-      usageItem(step, 'gemini', u.model, 'input_tokens', u.inputTokens),
-      usageItem(step, 'gemini', u.model, 'output_tokens', u.outputTokens),
+      usageItem(step, u.provider ?? 'gemini', u.model, 'input_tokens', u.inputTokens),
+      usageItem(step, u.provider ?? 'gemini', u.model, 'output_tokens', u.outputTokens),
     ])
     return { usage, usd: sumUsd(usage) }
   }

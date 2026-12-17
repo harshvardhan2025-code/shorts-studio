@@ -106,29 +106,29 @@ export default function ProfilePage() {
   if (!acct || !form) return <div className="mute">Loading…</div>
   const set = (k: keyof Form, v: string) => setForm({ ...form, [k]: v })
   const bad = problem(form)?.field
-  const tag = (f: string) => auto.includes(f) ? <span className="pill ai" style={{ padding: '0 8px', fontSize: 11 }}>from {acct.platform}</span> : null
+  const tag = (f: string) => auto.includes(f) ? <span className="pill plain">from {acct.platform}</span> : null
   const ready = profileReady({ name: form.name, niche: form.niche })
   const label = status === 'saving' ? 'Saving…' : status === 'dirty' ? 'Unsaved changes…' : status === 'error' ? errText : 'All changes saved'
 
   return (
     <>
       <div className="ph">
-        <div><div className="eyebrow">Step 1</div><h1>Profile</h1>
-          <p>What this {platformName(acct.platform)} {acct.platform === 'youtube' ? 'channel' : 'account'} is about. It is saved only for this account, so your other accounts can have a different niche, audience and language.</p></div>
+        <div><h1>Channel profile</h1>
+          <p>Filled in from your {platformName(acct.platform)} channel. Every run uses it to decide what to make. Changes save automatically.</p></div>
         <div className={'savebar ' + (status === 'saved' ? 'ok' : status === 'error' ? 'bad' : 'busy')} role="status"><span className="d" />{label}</div>
       </div>
 
-      {flash && <div className={'banner ' + (flash.ok ? 'info' : 'bad')}><span>{flash.text}</span><button onClick={() => setFlash(null)} aria-label="Dismiss">×</button></div>}
+      {flash && <div className={'banner ' + (flash.ok ? 'ok' : 'bad')}><span>{flash.text}</span><button className="x" onClick={() => setFlash(null)} aria-label="Dismiss">×</button></div>}
 
       {acct.platform === 'youtube' && acct.status === 'connected' && (
         <div className="card row" style={{ marginBottom: 16 }}>
           <div><b>Fill in what your channel already says</b><div className="small mute">Reads your channel description and video titles. It only fills empty fields and never overwrites what you typed.</div></div>
-          <button className="btn secondary" onClick={() => autofill()} disabled={filling}>{filling && <span className="spin" />}Fill from YouTube</button>
+          <button className="btn secondary" onClick={() => autofill()} disabled={filling}>{filling && <span className="spin" />}Fill from YouTube again</button>
         </div>)}
 
       <div className="stack">
         <div className="card">
-          <div className="sec-t">About the channel</div>
+          <h2 className="sec-t">About the channel</h2>
           <div className="grid g2">
             <div className="field"><label>Channel name {tag('name')}</label><input value={form.name} placeholder="Your channel's name" onChange={(e) => set('name', e.target.value)} /></div>
             <div className="field"><label>Niche {tag('niche')}</label><textarea rows={2} value={form.niche} placeholder="e.g. budget student cooking" onChange={(e) => set('niche', e.target.value.replace(/\n/g, ' '))} /><div className="help">Required. The more specific, the better the topics.</div></div>
@@ -140,7 +140,7 @@ export default function ProfilePage() {
         </div>
 
         <div className="card">
-          <div className="sec-t">Production</div>
+          <h2 className="sec-t">Runs</h2>
           <div className="grid g2">
             <div className="field"><label>Shorts per run</label><input type="number" min={1} max={10} value={form.n} style={bad === 'n' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('n', e.target.value)} /><div className="help">How many shorts each run makes (1 to 10).</div></div>
             <div className="field"><label>Posts per week</label><input type="number" min={0} max={21} value={form.cadence} placeholder="optional" style={bad === 'cadence' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('cadence', e.target.value)} /><div className="help">Used to suggest posting slots later.</div></div>
@@ -150,7 +150,7 @@ export default function ProfilePage() {
 
         <div className="row">
           <span className="small mute">{ready ? 'Profile is ready to use.' : 'Add a name and niche to continue.'}</span>
-          {ready ? <Link className="btn" href={`/accounts/${id}/pipeline`}>Next: Run the pipeline →</Link> : <button className="btn" disabled>Next: Run the pipeline →</button>}
+          {ready ? <Link className="btn" href={`/accounts/${id}/runs`}>Go to runs</Link> : <button className="btn" disabled>Go to runs</button>}
         </div>
       </div>
     </>

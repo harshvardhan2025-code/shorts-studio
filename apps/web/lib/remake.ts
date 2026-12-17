@@ -1,0 +1,92 @@
+import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { claimRemake, creditBalance, getShort, notify, recordUsage, sharedDb, updateShort, type AccountWithProfile } from '@shorts/db'
+import { remakeShort, type Short } from '@shorts/pipeline'
+import { diskStorage, ffmpegAvailable, makeProviders, sampleRenderer, videoDir } from '@shorts/providers'
+import type { Topic } from '@shorts/core'
+import { exploreWrapper } from './explore'
+import { shortRow } from './shorts'
+import { basicEstimateUsd, basicWrapper, creditMultiplier } from './video'
+
+export interface RemakeRequest { chips: string[]; notes: string }
+export type RemakeResult = { ok: true } | { error: string; status: number; code?: 'credits'; needed?: number; balance?: number }
+
+const CHIP_NOTES: Record<string, string> = {
+  'Louder voice': '', // loudness is normalised on every render
+  'Slower voice': 'Use short sentences that can be spoken slowly.',
+  'Change the pictures': 'Describe different pictures for every scene.',
+  'Stronger first line': 'Make the first line a much stronger hook.',
+  'Shorter': 'Make it shorter, about 25 seconds.',
+}
+
+/** Make a short again with what the checks found and what the user asked for. Runs in the background. */
+export async function beginRemake(uid: string, account: AccountWithProfile, shortId: string, req: RemakeRequest): Promise<RemakeResult> {
+  const db = sharedDb()
+  const row = await getShort(db, account.id, shortId)
+  if (!row) return { status: 404, error: 'That short no longer exists.' }
+  const topic = row.topic as unknown as Topic | null
+  if (!topic) return { status: 409, error: 'This short was made before remake was added. Discard it and run again.' }
+
+  const wrap = exploreWrapper(account, [])
+  const slower = req.chips.includes('Slower voice')
+  const media = await basicWrapper(!!wrap, slower ? 0.9 : undefined)
+  const need = media ? basicEstimateUsd() : 0
+  if (need > 0) {
+    const balance = (await creditBalance(db, uid)) / 1e6
+    if (balance < need) return { status: 402, code: 'credits', needed: need, balance, error: 'Not enough credits to remake this short.' }
+  }
+  if (!(await claimRemake(db, account.id, shortId))) return { status: 409, error: 'This short is not waiting for a remake.' }
+
+  const found = row.checks.filter((c) => c.level === 'fail').map((c) => `${c.check}: ${c.detail}`)
+  const notes = [
+    ...(found.length ? [`Fix what the checks found: ${found.join('; ')}.`] : []),
+    ...req.chips.map((c) => CHIP_NOTES[c] ?? '').filter(Boolean),
+    req.notes.trim(),
+  ].filter(Boolean).join(' ')
+
+  void (async () => {
+    const p = account.profile
+    const attempt = `remake-${Date.now().toString(36)}`
+    try {
+      const mode = (process.env.PROVIDERS ?? 'fake') as 'fake' | 'real'
+      const base = makeProviders(mode)
+      if (mode === 'fake' && (await ffmpegAvailable())) {
+        base.renderer = sampleRenderer
+        base.storage = diskStorage
+      }
+      // Every file of a remake gets its own name, so the old video is never overwritten half way.
+      const store = base.storage
+      base.storage = { put: (key, body) => store.put(`${attempt}-${key}`, body) }
+      const explored = wrap ? wrap(base, () => {}) : base
+      const providers = media ? media(explored) : explored
+      const short: Short = await remakeShort(
+        { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
+        topic, providers,
+        { capUsdPerShort: Number(process.env.MAX_USD_PER_SHORT ?? 1.2), recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
+      )
+      await recordUsage(db, uid, { accountId: account.id, runId: row.runId },
+        short.usage.map((u) => ({ ...u, shortKey: short.id, shortTitle: short.topic.title, ok: short.state === 'ready' })), creditMultiplier())
+      const file = short.videoKey ? `${attempt}-${short.videoKey}` : undefined
+      const { topicTitle: _t, topic: _topic, ...patch } = shortRow(short, file)
+      const made = !!patch.videoFile
+      // If the remake produced no video, keep the old one and its script so the user can still see and retry it.
+      await updateShort(db, account.id, shortId, made
+        ? { ...patch, error: patch.error ?? null, costUsd: row.costUsd + short.costUsd }
+        : { state: 'failed', error: short.error ?? 'The short could not be made.', costUsd: row.costUsd + short.costUsd })
+      if (made && row.videoFile && row.videoFile !== file) {
+        const old = join(videoDir(), basename(row.videoFile))
+        if (existsSync(old)) await rm(old, { force: true })
+      }
+      const ok = short.state === 'ready'
+      await notify(db, uid, {
+        kind: ok ? 'ready' : 'attention', title: ok ? '1 short is ready to watch' : '1 short needs attention', detail: patch.title,
+        actionLabel: ok ? 'Watch and choose' : 'Open short', href: `/accounts/${account.id}/shorts/${shortId}`, dedupeKey: `remake:${attempt}`,
+      })
+    } catch (e) {
+      console.error('remake failed', e)
+      await updateShort(db, account.id, shortId, { state: row.state, error: e instanceof Error ? e.message : String(e) })
+    }
+  })()
+  return { ok: true }
+}

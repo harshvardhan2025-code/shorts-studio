@@ -5,10 +5,10 @@ import { sumUsd, usageItem } from '@shorts/core'
 import type { ImageGen, Providers, Renderer, TTS, WordTiming } from '@shorts/providers'
 import { alignWords, buildAss } from './captions'
 import { basicConfig, type BasicConfig } from './config'
-import { durationOf, ffmpeg } from './ffmpeg'
+import { durationOf, ffmpeg, loudnessOf } from './ffmpeg'
 import type { Pollinations } from './pollinations'
 
-export interface BasicDeps { pollinations: Pollinations; config?: BasicConfig }
+export interface BasicDeps { pollinations: Pollinations; config?: BasicConfig; /** Voice speed, 1 is normal. */ tempo?: number }
 
 async function inTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'basic-'))
@@ -22,14 +22,14 @@ async function inTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 const TRIM_PAUSES = 'silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_duration=0.3:stop_threshold=-45dB:stop_silence=0.2,apad=pad_dur=0.15'
 
 /** Voice for one scene: speak, trim pauses, measure, then time each word with Whisper. */
-export function basicVoice(pol: Pollinations, cfg: BasicConfig): TTS {
+export function basicVoice(pol: Pollinations, cfg: BasicConfig, tempo = 1): TTS {
   return {
     async speak(text, _voiceId, lang) {
       const v = cfg.voice[lang]
       const raw = await pol.speech(v.model, v.voice, text)
       const { audio, durationS } = await inTempDir(async (dir) => {
         await writeFile(join(dir, 'raw.mp3'), raw)
-        await ffmpeg(['-i', 'raw.mp3', '-af', TRIM_PAUSES, '-ar', '44100', '-ac', '1', 'clip.wav'], dir)
+        await ffmpeg(['-i', 'raw.mp3', '-af', tempo === 1 ? TRIM_PAUSES : `${TRIM_PAUSES},atempo=${tempo}`, '-ar', '44100', '-ac', '1', 'clip.wav'], dir)
         return { audio: new Uint8Array(await readFile(join(dir, 'clip.wav'))), durationS: await durationOf('clip.wav', dir) }
       })
       const heard = await pol.transcribe(cfg.timingsModel, audio, lang)
@@ -80,8 +80,8 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
         await writeFile(join(dir, 'captions.ass'), buildAss(words, { font: cfg.font, width: W, height: H }), 'utf8')
         const inputs = scenes.flatMap((_, i) => ['-i', `scene${i}.mkv`])
         const pads = scenes.map((_, i) => `[${i}:v][${i}:a]`).join('')
-        await ffmpeg([...inputs, '-filter_complex', `${pads}concat=n=${scenes.length}:v=1:a=1[v][a];[v]ass=captions.ass[vo]`,
-          '-map', '[vo]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
+        await ffmpeg([...inputs, '-filter_complex', `${pads}concat=n=${scenes.length}:v=1:a=1[v][a];[v]ass=captions.ass[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]`,
+          '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
           '-movflags', '+faststart', 'final.mp4'], dir)
         await ffmpeg(['-ss', '1', '-i', 'final.mp4', '-frames:v', '1', '-q:v', '3', 'thumb.jpg'], dir)
         return {
@@ -89,6 +89,7 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
           thumb: new Uint8Array(await readFile(join(dir, 'thumb.jpg'))),
           durationS: +(await durationOf('final.mp4', dir)).toFixed(2),
           firstWordAtS: words[0]?.startS ?? 0,
+          width: W, height: H, loudnessLufs: await loudnessOf('final.mp4', dir),
           usd: 0,
         }
       })
@@ -102,5 +103,5 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
  */
 export function withBasic(base: Providers, d: BasicDeps): Providers {
   const cfg = d.config ?? basicConfig()
-  return { ...base, tts: basicVoice(d.pollinations, cfg), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg) }
+  return { ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg) }
 }

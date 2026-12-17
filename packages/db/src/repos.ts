@@ -149,6 +149,8 @@ export const countAccounts = async (db: Db): Promise<number> => (await db.select
 export type Post = typeof scheduledPosts.$inferSelect
 export interface PostInput {
   connectedAccountId: string; generatedShortId?: string | null; title: string; description: string; hashtags: string[]; aiGenerated: boolean; videoFile: string; publishAt: Date
+  /** Defaults to 'uploading'. A scheduled short starts as 'queued'. */
+  status?: 'queued' | 'uploading'
 }
 
 export async function createPost(db: Db, p: PostInput): Promise<Post> {
@@ -166,7 +168,7 @@ export async function getPost(db: Db, accountId: string, postId: string): Promis
   return row
 }
 
-export async function updatePost(db: Db, postId: string, patch: Partial<Pick<Post, 'status' | 'platformVideoId' | 'error' | 'publishAt' | 'title' | 'description'>>): Promise<void> {
+export async function updatePost(db: Db, postId: string, patch: Partial<Pick<Post, 'status' | 'platformVideoId' | 'error' | 'publishAt' | 'title' | 'description' | 'delayed'>>): Promise<void> {
   await db.update(scheduledPosts).set({ ...patch, updatedAt: new Date() }).where(eq(scheduledPosts.id, postId))
 }
 
@@ -180,6 +182,7 @@ export type GeneratedShort = typeof generatedShorts.$inferSelect
 export interface ShortInput {
   title: string; topicTitle: string; state: string; hook: string; description: string; hashtags: string[]; aiGenerated: boolean
   durationS?: number; costUsd: number; checks: { check: string; level: string; detail: string }[]; error?: string; videoFile?: string
+  script?: Record<string, unknown>; topic?: Record<string, unknown>
 }
 
 /** Save everything a run produced (ready, needs-attention and failed shorts alike), so nothing is lost on re-run or restart. */
@@ -188,6 +191,7 @@ export async function saveRunShorts(db: Db, accountId: string, runId: string, sa
   await db.insert(generatedShorts).values(shorts.map((s) => ({
     connectedAccountId: accountId, runId, sample, topicTitle: s.topicTitle, state: s.state, title: s.title, hook: s.hook, description: s.description,
     hashtags: s.hashtags, aiGenerated: s.aiGenerated, durationS: s.durationS ?? null, costUsd: s.costUsd, checks: s.checks, error: s.error ?? null, videoFile: s.videoFile ?? null,
+    script: s.script ?? null, topic: s.topic ?? null,
   })))
 }
 
@@ -238,7 +242,8 @@ export async function deleteShort(db: Db, accountId: string, shortId: string): P
     if (!short) return { ok: false, reason: 'not_found' }
     const posts = await tx.select().from(scheduledPosts).where(eq(scheduledPosts.generatedShortId, shortId))
     if (posts.some((p) => p.status === 'uploading')) return { ok: false, reason: 'uploading' }
-    for (const p of posts) if (!holds(p)) await tx.delete(scheduledPosts).where(eq(scheduledPosts.id, p.id))
+    // A queued post has not reached the platform, so it goes with its short.
+    for (const p of posts) if (!holds(p) || p.status === 'queued') await tx.delete(scheduledPosts).where(eq(scheduledPosts.id, p.id))
     await tx.delete(generatedShorts).where(mine)
     return { ok: true, videoFile: short.videoFile }
   })

@@ -1,70 +1,81 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ownedAccount, toView } from '@/lib/accounts'
-import { listRuns } from '@/lib/store'
+import { library } from '@/lib/library'
+import { runView } from '@/lib/runs'
+import { runSetup } from '@/lib/setup'
 import { AccountActions } from '../../_components/AccountActions'
-import { fmt, platformName, profileReady } from '../../_lib/types'
+import { RunSetup } from '../../_components/RunSetup'
+import { AutoRefresh } from '../../_components/AutoRefresh'
+import { Tracker } from '../../_components/Tracker'
+import { fmt, platformName, plural, profileReady, when } from '../../_lib/types'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Overview({ params }: { params: Promise<{ id: string }> }) {
-  const { account } = await ownedAccount((await params).id)
+  const { uid, account } = await ownedAccount((await params).id)
   if (!account) notFound()
   const a = toView(account)
-  const lastRun = listRuns(a.id)[0]
-  const ready = profileReady(a.profile)
   const base = `/accounts/${a.id}`
-  const yt = a.platform === 'youtube'
+  const [items, setup] = await Promise.all([library(account), runSetup(uid, account)])
+  const running = setup.runningId ? await runView(account.id, setup.runningId) : undefined
+  const ready = profileReady(a.profile)
+  const readyCount = items.filter((i) => i.status === 'ready').length
 
-  const checklist = [
-    { done: a.status === 'connected', t: `${platformName(a.platform)} connected`, d: a.handle ?? a.title },
-    { done: ready, t: 'Complete the profile', d: 'Name and niche are required. Audience, tone and keywords help the writing.', href: `${base}/profile` },
-    { done: !!lastRun, t: 'Run the pipeline', d: 'Finds topics and produces shorts for this account.', href: `${base}/pipeline` },
-    { done: false, t: 'Schedule shorts', d: 'Pick which finished shorts to post, and when.', href: `${base}/shorts` },
+  const steps = [
+    { done: a.status === 'connected', t: `${platformName(a.platform)} connected` },
+    { done: ready, t: 'Set up the channel profile' },
+    { done: items.length > 0, t: 'Run the flow to make your first shorts' },
   ]
 
   return (
     <>
+      {running && <AutoRefresh />}
       <div className="ph">
-        <div><div className="eyebrow">Overview</div><h1>{a.title}</h1><p>{yt ? 'YouTube channel' : 'Instagram account'} {a.handle ? `· ${a.handle}` : ''} · linked {new Date(a.linkedAt).toLocaleDateString()}</p></div>
-        {yt && a.status === 'connected' && <a className="btn secondary" href={`/api/accounts/${a.id}/report`} download>Download channel report (PDF)</a>}
+        <div><h1>{a.title}</h1><p>{platformName(a.platform)}{a.handle ? ` · ${a.handle}` : ''}</p></div>
+        <div className="btns">
+          {!ready && <Link className="btn secondary" href={`${base}/profile`}>Set up profile</Link>}
+          <RunSetup {...setup} />
+        </div>
       </div>
 
-      <div className="grid g4" style={{ marginBottom: 20 }}>
+      {running && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <div className="line" style={{ marginBottom: 14 }}>
+            <div className="grow"><b>Run in progress · Run {running.number}</b>
+              <div className="small mute">Making {plural(running.planned, 'short')} · started {when(running.startedAt)} · about {running.minutesLeft} min left</div></div>
+            <Link className="btn" href={`${base}/runs/${running.id}`}>Open run</Link>
+          </div>
+          <Tracker view={running} />
+        </div>)}
+
+      <div className="grid g3" style={{ marginBottom: 20 }}>
         <div className="tile"><b>{fmt(a.info.subscribers)}</b><span>subscribers</span></div>
-        <div className="tile"><b>{fmt(a.info.videos)}</b><span>videos</span></div>
-        <div className="tile"><b>{fmt(a.info.views)}</b><span>lifetime views</span></div>
-        <div className="tile"><b>{lastRun ? lastRun.result.shorts.filter((s) => s.state === 'ready').length : 0}</b><span>shorts ready (last run)</span></div>
+        <div className="tile"><b>{readyCount}</b><span>{readyCount === 1 ? 'short' : 'shorts'} ready</span></div>
+        <div className="tile"><b>{ready ? 'Ready' : 'Needs setup'}</b><span>profile</span></div>
       </div>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
-          <div className="sec-t">Next steps</div>
+          <h2 className="sec-t">Next steps</h2>
           <ul className="steps">
-            {checklist.map((c, i) => (
-              <li key={c.t} className={c.done ? 'done' : ''}>
-                <span className="b">{c.done ? '✓' : i + 1}</span>
-                <div><span className="t"><b>{c.t}</b></span><div className="small mute">{c.d}</div>
-                  {!c.done && c.href && <Link className="small" href={c.href}>Go →</Link>}</div>
-              </li>
-            ))}
+            {steps.map((s) => <li key={s.t} className={s.done ? 'done' : ''}><span className="b">{s.done ? 'Done' : 'To do'}</span><span>{s.t}</span></li>)}
           </ul>
         </div>
         <div className="card">
-          <div className="sec-t">Profile summary</div>
-          {ready ? (
-            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '90px 1fr', gap: '8px 12px', fontSize: 14 }}>
-              <dt className="mute">Niche</dt><dd style={{ margin: 0 }}>{a.profile.niche}</dd>
-              <dt className="mute">Audience</dt><dd style={{ margin: 0 }}>{a.profile.audience || <span className="mute">Not set</span>}</dd>
-              <dt className="mute">Language</dt><dd style={{ margin: 0 }}>{a.profile.language === 'hi' ? 'Hindi' : 'English'}</dd>
-              <dt className="mute">Tone</dt><dd style={{ margin: 0 }}>{a.profile.tone || <span className="mute">Friendly (default)</span>}</dd>
-            </dl>
-          ) : <p className="mute small" style={{ margin: 0 }}>Nothing filled in yet. <Link href={`${base}/profile`}>Complete the profile →</Link></p>}
+          <h2 className="sec-t">Channel</h2>
+          <dl className="kv">
+            <dt>Videos</dt><dd>{fmt(a.info.videos)}</dd>
+            <dt>Lifetime views</dt><dd>{fmt(a.info.views)}</dd>
+            <dt>Niche</dt><dd>{a.profile.niche || 'Not set'}</dd>
+            <dt>Language</dt><dd>{a.profile.language === 'hi' ? 'Hindi' : 'English'}</dd>
+          </dl>
+          {a.status === 'connected' && <a className="btn secondary sm" href={`/api/accounts/${a.id}/report`} download style={{ marginTop: 14 }}>Download channel report (PDF)</a>}
         </div>
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>
-        <div className="sec-t">Account settings</div>
+        <h2 className="sec-t">Channel connection</h2>
         <AccountActions id={a.id} title={a.title} platform={a.platform} status={a.status} />
       </div>
     </>

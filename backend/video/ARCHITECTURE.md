@@ -85,7 +85,11 @@ Prompt = beat's `visual.prompt` + the style. Same seed for every picture of a sh
 Per scene: picture upscaled ×2, slow zoom (in, out, in…), held for exactly the clip's length, with that clip's audio. Scenes joined; captions burned in from an ASS file: up to 4 words, spoken word in yellow, white text with a black outline in the lower third. Output H.264 + AAC, 1080×1920, 30 fps, plus a thumbnail at 1s.
 
 ### 7. Checks (unchanged)
-Length 20–60s, first word by 1.5s, pace, caption lines, visual coverage (one picture per beat), policy. A failed check redoes the step as before.
+Length 20–60s, first word by 1.5s, pace, caption lines, visual coverage (one picture per beat), policy, repeats, **audio** (within 3 LUFS of -14, measured with ffmpeg; the final mix is normalised to -14), **format** (9:16) and **file** (not empty). The Checks screen shows length, format, audio, captions and file as columns, and names anything else that blocked a short. A failed check redoes the step once; a second failure keeps the video and marks the short Needs attention.
+
+### 8. Remake
+
+For a short that needs attention or could not be made (`apps/web/lib/remake.ts`, `remakeShort` in the pipeline). The same topic is made again with what the checks found plus the user's notes added to the script prompt. "Slower voice" slows the voice to 0.9x; "Change the pictures" changes the picture seed; "Louder voice" needs nothing extra because every render is normalised. It costs the same as a new short, is charged to the same run, and writes new files, so the old video stays until the new one exists.
 
 ## Credits and usage
 
@@ -122,3 +126,4 @@ Same pipeline with one change: **step 5 makes a short AI video clip per scene in
 ## Change log
 
 - 17 Dec 2026: Basic built: voice per scene, word timings, one picture per scene, ffmpeg assembly with captions; usage-based credits and the Usage page.
+- 17 Dec 2026: loudness normalised and checked, format and file checks, remake with notes, voice speed option, a run stops before making anything if there are too few good topics.

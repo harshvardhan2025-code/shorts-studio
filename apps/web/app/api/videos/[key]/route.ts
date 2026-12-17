@@ -1,15 +1,18 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { Readable } from 'node:stream'
+import { ownsVideo, sharedDb } from '@shorts/db'
 import { videoDir } from '@shorts/providers'
+import { currentUserId } from '@/lib/accounts'
 
 export const dynamic = 'force-dynamic'
 
-/** Serve a stored video with Range support so the browser can seek. Local-dev only: no auth yet (see docs/DEFERRED.md). */
+/** Serve a stored video to its owner, with Range support so the browser can seek. */
 export async function GET(req: Request, { params }: { params: Promise<{ key: string }> }) {
   const key = basename((await params).key)
   const file = join(videoDir(), key)
   if (!/^[\w.-]+\.mp4$/.test(key) || !existsSync(file)) return new Response('Not found', { status: 404 })
+  if (!(await ownsVideo(sharedDb(), await currentUserId(), key))) return new Response('Not found', { status: 404 })
   const size = statSync(file).size
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') ?? '')
   const start = m?.[1] ? Number(m[1]) : 0

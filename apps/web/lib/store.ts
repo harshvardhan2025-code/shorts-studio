@@ -6,6 +6,8 @@ export interface RunRecord {
   id: string
   accountId: string
   profile: Profile
+  /** How many shorts were asked for. */
+  planned: number
   /** True when produced by the fake providers: placeholder content, not real trends or scripts. */
   sample: boolean
   /** 'basic' when shorts are real Basic videos (voice + pictures + captions); 'sample' for placeholder videos. */
@@ -50,7 +52,7 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
   beforeShort?: () => Promise<string | undefined> }): RunRecord {
   const id = `run-${Date.now().toString(36)}`
   const rec: RunRecord = {
-    id, accountId: a.accountId, profile: a.profile, sample: (process.env.PROVIDERS ?? 'fake') !== 'real', media: a.media ? 'basic' : 'sample',
+    id, accountId: a.accountId, profile: a.profile, planned: a.n, sample: (process.env.PROVIDERS ?? 'fake') !== 'real', media: a.media ? 'basic' : 'sample',
     status: 'running', stage: 'Discover', startedAt: new Date().toISOString(),
     result: { topics: [], selected: [], shorts: [], discoverUsd: 0 },
   }
@@ -75,7 +77,7 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
       const explored = a.wrap ? a.wrap(providers, (m) => { rec.stage = stageOf(m) }) : providers
       const active = a.media ? a.media(explored) : explored
       const result = await runPipeline(a.profile, active, {
-        n: a.n, capUsdPerShort: Number(process.env.MAX_USD_PER_SHORT ?? 1.2), recentFingerprints: a.recent, beforeShort: a.beforeShort,
+        n: a.n, requireAll: true, capUsdPerShort: Number(process.env.MAX_USD_PER_SHORT ?? 1.2), recentFingerprints: a.recent, beforeShort: a.beforeShort,
         log: (m) => { rec.stage = stageOf(m) },
         onUpdate: (r) => { rec.result = r; checkpoint() },
       })

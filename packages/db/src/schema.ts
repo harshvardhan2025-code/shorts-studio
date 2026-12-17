@@ -13,6 +13,11 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   plan: text('plan').notNull().default('free'),
   creditsBalance: integer('credits_balance').notNull().default(0),
+  name: text('name').notNull().default(''),
+  /** Google account id. Null only for the pre-sign-in local user. */
+  googleSub: text('google_sub').unique(),
+  /** Which optional notifications the user wants. Needs-attention and access problems are always sent. */
+  notifyPrefs: jsonb('notify_prefs').$type<{ ready?: boolean; posted?: boolean }>().notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -87,15 +92,18 @@ export const generatedShorts = pgTable('generated_shorts', {
   error: text('error'),
   /** File name inside the video folder. Null when no video was produced. */
   videoFile: text('video_file'),
+  /** The script and topic it was made from: shown to the user and needed to remake it. */
+  script: jsonb('script').$type<Record<string, unknown>>(),
+  topic: jsonb('topic').$type<Record<string, unknown>>(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('ix_shorts_account').on(t.connectedAccountId, t.createdAt), index('ix_shorts_run').on(t.runId)])
 
-export const postStatusEnum = pgEnum('post_status', ['uploading', 'scheduled', 'published', 'failed', 'deleted_on_platform'])
+export const postStatusEnum = pgEnum('post_status', ['queued', 'uploading', 'scheduled', 'published', 'failed', 'deleted_on_platform'])
 
 /**
- * A short the user chose to post. It carries its own copy of the title/description and the video file name, so it
- * survives a server restart (runs themselves are still in memory). For YouTube, "scheduled" means the video is on
- * YouTube as private with a publish time, so the user can see, edit or delete it in YouTube Studio.
+ * A short the user chose to post. It carries its own copy of the title/description and the video file name.
+ * "queued" waits in our database and can be moved or cancelled; it is uploaded shortly before its time. "scheduled"
+ * means the video is already on YouTube as private with a publish time.
  */
 export const scheduledPosts = pgTable('scheduled_posts', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -112,6 +120,8 @@ export const scheduledPosts = pgTable('scheduled_posts', {
   status: postStatusEnum('status').notNull().default('uploading'),
   platformVideoId: text('platform_video_id'),
   error: text('error'),
+  /** Set when YouTube's daily limit pushed the post to a later day. */
+  delayed: boolean('delayed').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('ix_posts_account').on(t.connectedAccountId, t.publishAt)])
@@ -172,3 +182,45 @@ export const pipelineRuns = pgTable('pipeline_runs', {
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   finishedAt: timestamp('finished_at', { withTimezone: true }).notNull(),
 }, (t) => [index('ix_runs_account').on(t.connectedAccountId, t.startedAt)])
+
+/** Signed-in browsers. Only a hash of the cookie value is stored. */
+export const sessions = pgTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** The one free credit. Kept after the user or channel is deleted, so the same channel can't claim it twice. */
+export const freeCreditGrants = pgTable('free_credit_grants', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').unique().references(() => users.id, { onDelete: 'set null' }),
+  platform: platformEnum('platform').notNull(),
+  externalId: text('external_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique('uq_free_credit_channel').on(t.platform, t.externalId)])
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** 'ready', 'attention', 'posted', 'run_blocked', 'access'. */
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  detail: text('detail').notNull().default(''),
+  actionLabel: text('action_label').notNull(),
+  href: text('href').notNull(),
+  /** One message per event: the same key is never stored twice for a user. */
+  dedupeKey: text('dedupe_key').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique('uq_notification').on(t.userId, t.dedupeKey), index('ix_notifications_user').on(t.userId, t.createdAt)])
+
+/** Views of a posted short, one row per day it was read. */
+export const postMetrics = pgTable('post_metrics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  postId: uuid('post_id').notNull().references(() => scheduledPosts.id, { onDelete: 'cascade' }),
+  day: text('day').notNull(),
+  views: integer('views').notNull(),
+  likes: integer('likes').notNull().default(0),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [unique('uq_metric_day').on(t.postId, t.day)])

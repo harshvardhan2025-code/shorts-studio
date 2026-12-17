@@ -30,6 +30,10 @@ export const PRICES: Record<string, Partial<Record<UsageUnit, number>>> = {
   'openai/whisper-large-v3': { audio_seconds: 0.0000453 },
   'black-forest-labs/flux.1-schnell': { images: 0.002 },
   'z-image-turbo': { images: 0.004 },
+  // Text models through Pollinations (free-credit ones), from gen.pollinations.ai/text/models.
+  'openai/gpt-6-luna': { input_tokens: 0.075 / 1e6, output_tokens: 0.375 / 1e6 },
+  'openai/gpt-5.4-nano': { input_tokens: 0.15 / 1e6, output_tokens: 0.9375 / 1e6 },
+  'z-ai/glm-5.3-flash': { input_tokens: 0.1125 / 1e6, output_tokens: 0.375 / 1e6 },
   'gemini-3.8-flash': GEMINI,
   'gemini-3.6-flash': GEMINI,
   'gemini-3.5-flash': GEMINI,

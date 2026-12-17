@@ -4,11 +4,12 @@ import { fromRoot } from '@shorts/core/paths'
 import type { AccountStore, StoredAccount } from '@shorts/accounts'
 import { newKey, type ChannelInfo, type YtConfig } from '@shorts/accounts'
 import {
-  deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, runMigrations, setAccountStatus, sharedDb, updateAccountInfo,
+  deleteAccount, disconnectAccount, getOwnedAccount, setAccountStatus, sharedDb, updateAccountInfo,
   updateTokens, upsertAccount, type Account, type AccountWithProfile,
 } from '@shorts/db'
 import type { AccountView } from '@/app/_lib/types'
 import { and, eq } from 'drizzle-orm'
+import { currentUserId } from './session'
 import { connectedAccounts } from '@shorts/db'
 
 const dataDir = fromRoot(process.env.DATA_DIR ?? 'data')
@@ -26,20 +27,6 @@ export const redirectUri = () => process.env.GOOGLE_REDIRECT_URI ?? 'http://loca
 export function youtubeConfig(): YtConfig | null {
   const clientId = process.env.GOOGLE_CLIENT_ID, clientSecret = process.env.GOOGLE_CLIENT_SECRET
   return clientId && clientSecret ? { clientId, clientSecret, redirectUri: redirectUri() } : null
-}
-
-const g = globalThis as unknown as { __ready?: Promise<void>; __uid?: Promise<string> }
-
-/** Migrations run once per server process, before the first query. */
-export const dbReady = (): Promise<void> => (g.__ready ??= runMigrations())
-
-/**
- * The signed-in user. There is no sign-in yet (see docs/DEFERRED.md), so everything belongs to one local user.
- * Every route goes through here and every query is scoped by this id, so adding real auth later changes this one function.
- */
-export async function currentUserId(): Promise<string> {
-  await dbReady()
-  return (g.__uid ??= ensureUser(sharedDb(), process.env.LOCAL_USER_EMAIL ?? 'local@dev').then((u) => u.id))
 }
 
 const toStored = (a: Account): StoredAccount => ({
@@ -81,6 +68,8 @@ export async function ownedAccount(id: string) {
   return { uid, account: await getOwnedAccount(sharedDb(), uid, id) }
 }
 export { deleteAccount }
+export { currentUser, currentUserId } from './session'
+export { dbReady } from './ready'
 
 /** Browser-safe view of an account and its profile: no tokens, no embedding, dates as strings. */
 export function toView(a: AccountWithProfile) {
@@ -90,11 +79,4 @@ export function toView(a: AccountWithProfile) {
     info: a.info as unknown as AccountView['info'], linkedAt: a.linkedAt.toISOString(),
     profile: { ...profile, schedule: profile.schedule as AccountView['profile']['schedule'] },
   }
-}
-
-/** The signed-in user (local stub until real auth): email, plan and credits for the account level of the UI. */
-export async function currentUser() {
-  await dbReady()
-  const u = await ensureUser(sharedDb(), process.env.LOCAL_USER_EMAIL ?? 'local@dev')
-  return { id: u.id, email: u.email, plan: u.plan, credits: u.creditsBalance, createdAt: u.createdAt.toISOString() }
 }

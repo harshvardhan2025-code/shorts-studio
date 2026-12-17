@@ -23,3 +23,19 @@ export async function durationOf(file: string, cwd: string): Promise<number> {
   if (!Number.isFinite(d)) throw new Error(`could not read the length of ${file}`)
   return d
 }
+
+/** Integrated loudness in LUFS, or undefined when it cannot be measured (for example a silent track). */
+export function loudnessOf(file: string, cwd: string): Promise<number | undefined> {
+  return new Promise((res) => {
+    const p = spawn(ffmpegBin(), ['-hide_banner', '-nostats', '-i', file, '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'], { cwd, stdio: ['ignore', 'ignore', 'pipe'] })
+    let err = ''
+    p.stderr.on('data', (d) => { err += d })
+    p.on('error', () => res(undefined))
+    p.on('close', () => {
+      const found = [...err.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1]
+      const lufs = Number(found)
+      // -70 is what the meter reports for silence.
+      res(found !== undefined && lufs > -69 ? lufs : undefined)
+    })
+  })
+}

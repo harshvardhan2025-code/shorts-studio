@@ -23,7 +23,7 @@ const RETRYABLE = new Set([429, 500, 502, 503, 504])
 const NO_REPLY = 599
 
 /** Tokens one answered call used. Thinking tokens bill as output, so they are counted in `outputTokens`. */
-export interface GeminiUsage { model: string; inputTokens: number; outputTokens: number }
+export interface GeminiUsage { /** Who answered; 'gemini' when not set. */ provider?: string; model: string; inputTokens: number; outputTokens: number }
 
 export interface Gemini {
   /** Ask for JSON matching `schema`. `videos` are public YouTube URLs the model should watch. */

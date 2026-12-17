@@ -23,7 +23,11 @@ Explore finds what to make and writes the script: **profile → search terms →
 
 ## When it runs
 
-On when `GEMINI_API_KEY` is set in `apps/web/.env.local`, the account is YouTube and `DISCOVERY` is not `off`. Otherwise the run is a sample with invented topics. Optional: `GEMINI_MODEL` (default `gemini-3.8-flash`) and `GEMINI_FALLBACK_MODELS`.
+On when `POLLINATIONS_API_KEY` or `GEMINI_API_KEY` is set in `apps/web/.env.local`, the account is YouTube and `DISCOVERY` is not `off`.
+
+**Which model writes.** With a Pollinations key (the default now), `src/pollinations.ts` answers: `openai/gpt-6-luna`, then `openai/gpt-5.4-nano`, then `z-ai/glm-5.3-flash` (all free credit; `TEXT_MODEL` and `TEXT_FALLBACK_MODELS` change them). These cannot watch videos, so the **story pattern step is skipped** and the run notes say so. `LLM_PROVIDER=gemini`, or no Pollinations key, uses Gemini as described below.
+
+With Gemini, it is on as before. Otherwise the run is a sample with invented topics. Optional: `GEMINI_MODEL` (default `gemini-3.8-flash`) and `GEMINI_FALLBACK_MODELS`.
 
 ### Model fallback
 
@@ -141,3 +145,4 @@ The run's `result.research` holds terms, names, topics, evidence and pattern. It
 - 17 Dec 2026: first live run with Gemini. Added retry for busy replies and splitting of squashed hashtags.
 - 17 Dec 2026: added fallback models for when the main model is rate limited or busy.
 - 17 Dec 2026: a model that times out now hands over to the next one instead of failing the run. Gemini calls report token usage, charged as credits (input and output tokens at list price); see `backend/video/ARCHITECTURE.md` > Credits.
+- 17 Dec 2026: topics and scripts moved to Pollinations text models by default, because the free Gemini quota (20 requests a day per model) was too small. The story-pattern step is skipped with these models.

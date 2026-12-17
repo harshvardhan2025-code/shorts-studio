@@ -3,29 +3,21 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const ITEMS = [
-  { href: '', label: 'Overview', n: '' },
-  { href: '/profile', label: 'Profile', n: '1' },
-  { href: '/pipeline', label: 'Pipeline', n: '2' },
-  { href: '/shorts', label: 'Shorts', n: '3' },
-]
+  ['', 'Overview'], ['/profile', 'Profile'], ['/runs', 'Runs'], ['/shorts', 'Shorts'], ['/calendar', 'Calendar'], ['/analytics', 'Analytics'],
+] as const
 
 export function Nav({ id, profileIncomplete }: { id: string; profileIncomplete: boolean }) {
   const path = usePathname()
   const base = `/accounts/${id}`
   return (
-    <nav className="nav" aria-label="Account steps">
-      {ITEMS.map((it, i) => {
-        const href = base + it.href
-        const on = it.href === '' ? path === base : path.startsWith(href)
+    <nav className="nav" aria-label="Channel">
+      {ITEMS.map(([sub, label]) => {
+        const href = base + sub
+        const on = sub === '' ? path === base : path.startsWith(href)
         return (
-          <span key={it.href} style={{ display: 'contents' }}>
-            {i === 1 && <div className="sep" />}
-            <Link href={href} className={on ? 'on' : ''}>
-              {it.n && <span className="n">{it.n}</span>}{it.label}
-              {it.href === '/profile' && profileIncomplete && <span className="dot" title="Profile needs a name and niche" />}
-            </Link>
-          </span>
-        )
+          <Link key={sub} href={href} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
+            {label}{sub === '/profile' && profileIncomplete && <span className="flag">Needed</span>}
+          </Link>)
       })}
     </nav>
   )
