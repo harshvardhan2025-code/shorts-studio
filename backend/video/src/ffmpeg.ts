@@ -1,0 +1,25 @@
+import { spawn } from 'node:child_process'
+import { ffmpegBin } from '@shorts/providers'
+
+const ffprobeBin = () => process.env.FFPROBE_PATH || 'ffprobe'
+
+function exec(bin: string, args: string[], cwd?: string): Promise<string> {
+  return new Promise((res, rej) => {
+    const p = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = '', err = ''
+    p.stdout.on('data', (d) => { out += d })
+    p.stderr.on('data', (d) => { err += d })
+    p.on('error', () => rej(new Error(`${bin} not found. Install ffmpeg or set FFMPEG_PATH / FFPROBE_PATH.`)))
+    p.on('close', (c) => (c === 0 ? res(out) : rej(new Error(`${bin} failed: ${err.slice(-400)}`))))
+  })
+}
+
+/** Runs ffmpeg in `cwd` (relative file names keep Windows paths out of filter strings). */
+export const ffmpeg = (args: string[], cwd: string) => exec(ffmpegBin(), ['-hide_banner', '-loglevel', 'error', '-y', ...args], cwd)
+
+export async function durationOf(file: string, cwd: string): Promise<number> {
+  const out = await exec(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], cwd)
+  const d = Number(out.trim())
+  if (!Number.isFinite(d)) throw new Error(`could not read the length of ${file}`)
+  return d
+}

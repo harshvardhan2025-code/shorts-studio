@@ -1,0 +1,18 @@
+{
+  "madeAt": "2026-12-17T08:53:18.372Z",
+  "models": {
+    "voice": "microsoft/mai-voice-2.1",
+    "voiceName": "hi-IN-Arjun",
+    "image": "black-forest-labs/flux.1-schnell",
+    "timings": "openai/whisper-large-v3"
+  },
+  "imageSeed": 7,
+  "size": "1080x1920",
+  "fps": 30,
+  "finalSeconds": 12.34,
+  "estimatedCostUsd": {
+    "voice": 0.005091,
+    "images": 0.006,
+    "timings": 0.000589
+  }
+}

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fromRoot } from '@shorts/core/paths'
 import type { AccountStore, StoredAccount } from '@shorts/accounts'
 import { newKey, type ChannelInfo, type YtConfig } from '@shorts/accounts'
 import {
@@ -10,7 +11,7 @@ import type { AccountView } from '@/app/_lib/types'
 import { and, eq } from 'drizzle-orm'
 import { connectedAccounts } from '@shorts/db'
 
-const dataDir = process.env.DATA_DIR ?? join(process.cwd(), 'data')
+const dataDir = fromRoot(process.env.DATA_DIR ?? 'data')
 
 /** TOKEN_ENC_KEY from env; in dev we generate and keep one in data/ so linking works with zero setup. */
 export function encKey(): string {
@@ -30,7 +31,7 @@ export function youtubeConfig(): YtConfig | null {
 const g = globalThis as unknown as { __ready?: Promise<void>; __uid?: Promise<string> }
 
 /** Migrations run once per server process, before the first query. */
-export const dbReady = (): Promise<void> => (g.__ready ??= runMigrations(undefined, join(process.cwd(), 'packages/db/migrations')))
+export const dbReady = (): Promise<void> => (g.__ready ??= runMigrations())
 
 /**
  * The signed-in user. There is no sign-in yet (see docs/DEFERRED.md), so everything belongs to one local user.

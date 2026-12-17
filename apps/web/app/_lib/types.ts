@@ -1,13 +1,16 @@
+import type { ResearchReport } from '@shorts/core'
+
 export type Level = 'pass' | 'warn' | 'fail'
 export interface Topic { id: string; title: string; score: number; sources: string[] }
 export interface Short {
   id: string; topic: Topic; state: string; attempts: number; durationS?: number; costUsd: number; aiGenerated: boolean; videoKey?: string
+  usage?: { step: string; costUsd: number }[]
   checks: { check: string; level: Level; detail: string }[]; script?: { title: string; hook: string; cta: string; description: string; hashtags: string[]; beats: { text: string; onScreen?: string; visual: { kind: string; query: string } }[] }; error?: string
 }
 export interface Run {
-  id: string; sample?: boolean; status: 'running' | 'done' | 'failed'; stage: string; error?: string; startedAt: string
+  id: string; sample?: boolean; media?: 'basic' | 'sample'; status: 'running' | 'done' | 'failed'; stage: string; error?: string; startedAt: string
   profile?: { name: string; niche: string; audience: string; tone: string; language: string; bannedTopics: string[] }
-  result: { enrich?: { keywords: string[]; competitors: string[]; pillars: string[] }; topics: Topic[]; selected: Topic[]; shorts: Short[]; discoverUsd: number }
+  result: { enrich?: { keywords: string[]; competitors: string[]; pillars: string[] }; topics: Topic[]; selected: Topic[]; shorts: Short[]; discoverUsd: number; research?: ResearchReport; stopped?: string }
 }
 export interface Profile {
   name: string; niche: string; audience: string; tone: string; language: string; keywords: string[]; bannedTopics: string[]

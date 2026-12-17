@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { makeFakeProviders } from '@shorts/providers'
+import { usageItem } from '@shorts/core'
 import { runPipeline, type Profile } from './pipeline'
 
 const profile: Profile = { name: 'T', niche: 'budget cooking', audience: 'students', tone: 'friendly', language: 'en', bannedTopics: [] }
@@ -27,6 +28,63 @@ describe('pipeline (fake providers)', () => {
   it('stops a short before a paid call when over the cap', async () => {
     const r = await runPipeline(profile, makeFakeProviders(), { ...base, capUsdPerShort: 0.05 })
     expect(r.shorts.every((s) => s.state === 'failed' && /cap exceeded/.test(s.error ?? ''))).toBe(true)
+  })
+  it('voices each scene separately: scene 1 is the hook plus beat 1, then one per beat', async () => {
+    const p = makeFakeProviders()
+    const said: string[] = []
+    const speak = p.tts.speak
+    p.tts.speak = async (text, v, l) => { said.push(text); return speak(text, v, l) }
+    const r = await runPipeline(profile, p, { ...base, n: 1 })
+    const s = r.shorts[0]!.script!
+    expect(said).toHaveLength(s.beats.length)
+    expect(said[0]).toBe(`${s.hook} ${s.beats[0]!.text}`)
+    expect(said[1]).toBe(s.beats[1]!.text)
+  })
+  it('lays scene words end to end, so the second scene starts after the first one ends', async () => {
+    const p = makeFakeProviders()
+    let seen: { words: { startS: number }[]; scenes?: { durationS: number }[] } | undefined
+    p.images = { generate: async () => ({ file: new Uint8Array([1]), usd: 0.002 }) }
+    const render = p.renderer.render
+    p.renderer.render = async (i) => { seen = i; return render(i) }
+    await runPipeline(profile, p, { ...base, n: 1 })
+    const firstSceneEnd = seen!.scenes![0]!.durationS
+    const words = seen!.words
+    expect(words[0]!.startS).toBeLessThan(1)
+    expect(words.some((w) => w.startS >= firstSceneEnd)).toBe(true)
+    expect([...words].sort((a, b) => a.startS - b.startS)).toEqual(words)
+  })
+  it('makes one image per scene when an image provider is set, and passes scenes to the renderer', async () => {
+    const p = makeFakeProviders()
+    const prompts: string[] = []
+    const seeds = new Set<number>()
+    p.images = { generate: async (prompt, o) => { prompts.push(prompt); seeds.add(o.seed); return { file: new Uint8Array([1]), usd: 0.002 } } }
+    let scenes = 0
+    const render = p.renderer.render
+    p.renderer.render = async (i) => { scenes = i.scenes?.length ?? 0; return render(i) }
+    const r = await runPipeline(profile, p, { ...base, n: 1 })
+    const s = r.shorts[0]!
+    expect(s.state).toBe('ready')
+    expect(prompts).toHaveLength(s.script!.beats.length)
+    expect(scenes).toBe(s.script!.beats.length)
+    expect(seeds.size).toBe(1) // same seed for the whole short, so the pictures look alike
+    expect(s.checks.find((c) => c.check === 'visual_coverage')?.level).toBe('pass')
+  })
+  it('keeps the usage items paid providers report on the short and on discovery', async () => {
+    const p = makeFakeProviders()
+    const item = usageItem('voice', 'pollinations', 'zyphra/zonos3-mini', 'audio_tokens', 100)
+    const speak = p.tts.speak
+    p.tts.speak = async (...a) => ({ ...(await speak(...a)), usage: [{ ...item, id: crypto.randomUUID() }] })
+    const discover = p.research.discover
+    p.research.discover = async (...a) => ({ ...(await discover(...a)), usage: [usageItem('discover', 'gemini', 'gemini-3.8-flash', 'input_tokens', 10)] })
+    const r = await runPipeline(profile, p, { ...base, n: 1 })
+    expect(r.discoverUsage).toHaveLength(1)
+    expect(r.shorts[0]!.usage.filter((u) => u.step === 'voice')).toHaveLength(r.shorts[0]!.script!.beats.length)
+  })
+  it('stops before the next short when beforeShort gives a reason', async () => {
+    let calls = 0
+    const r = await runPipeline(profile, makeFakeProviders(), { ...base, beforeShort: async () => (++calls > 1 ? 'Not enough credits' : undefined) })
+    expect(r.shorts).toHaveLength(1)
+    expect(r.stopped).toBe('Not enough credits')
   })
   it('returns fewer shorts when topics are banned', async () => {
     const r = await runPipeline({ ...profile, bannedTopics: ['idea'] }, makeFakeProviders(), base)

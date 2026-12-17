@@ -5,7 +5,7 @@ Priority order. Instagram linking and the Google-verification work stay behind t
 Status of what already works (so these items start from a known place): YouTube link, channel info and PDF report, per-account profiles in Postgres, sample pipeline (Discover, Generate, Checks) with placeholder videos, saved shorts and run history, scheduling by uploading to YouTube as private with a publish time, status sync (Scheduled, Published, Deleted on YouTube).
 
 ## 1. Backup and restore commands
-- **Why:** we own the backups once Postgres is hosted on Fly.io or Railway (see `database.md`). Do this before putting real data anywhere.
+- **Why:** we own the backups now that Postgres is on Aiven (see `database.md`). Do this before putting real data anywhere.
 - **Scope:** `pnpm db:backup` (pg_dump to a timestamped file) and `pnpm db:restore <file>`; a restore test against `shorts_test`; document where backups are stored and how often they run when hosted.
 - **Done when:** a backup restores into an empty database and `pnpm test` passes against it.
 
@@ -14,17 +14,17 @@ Status of what already works (so these items start from a known place): YouTube 
 - **Scope:** sign-up and sign-in (email link or Google), sessions, replace the stub in that one function, protect every `/api` route and page, keep the per-user scoping that already exists in the queries. Billing stays out.
 - **Done when:** two users cannot see or touch each other's accounts, shorts, runs or posts (add tests for it), and logged-out requests are rejected.
 
-## 3. Host the database
-- **Why:** decision already made: Postgres on Fly.io (Mumbai) or Railway, not Supabase.
-- **Scope:** create the instance with the pgvector extension, set `DATABASE_URL`, `TOKEN_ENC_KEY` (a real key, kept outside the repo), the Google client ID and secret, and the redirect URI for the hosted address; run migrations; schedule backups from item 1; deploy the web app.
+## 3. Host the web app
+- **Why:** the database is already on Aiven (moved 17 Dec 2026); the app and videos still run on one machine.
+- **Scope:** set `DATABASE_URL`, `DATABASE_CA_CERT`, `TOKEN_ENC_KEY` (a real key, kept outside the repo), the Google client ID and secret, and the redirect URI for the hosted address; schedule backups from item 1; deploy the web app.
 - **Done when:** the hosted app links a channel and schedules a short end to end, and a backup has been restored once as a drill.
 - **Depends on:** 1 and 2.
 
 ## 4. Real video generation, discovery and a background worker
 Done together, because they share the provider keys and the worker.
 - **Worker (first):** runs currently live in web-server memory, so a restart loses a run that is in progress. Real generation takes minutes per short and costs money. Add a job queue (pg-boss on the same Postgres) with retries and resume, and move run execution out of the request process. Keep the existing one-run-per-account rule and the daily spend cap (`MAX_USD_PER_DAY`).
-- **Discovery:** replace the fake research provider. Watch YouTube quota: `search.list` costs 100 units per call (about 100 a day of the 10,000 default), so use a cheaper trend source or cache results.
-- **Video generation:** real providers behind the existing interfaces in `packages/providers` (LLM for scripts, voice, stock or AI clips, renderer). Needs your API keys, which are not set up yet. Hindi narration is only real once these exist.
+- **Discovery:** built, see [Explore](../backend/explore/ARCHITECTURE.md). Still to do: add `GEMINI_API_KEY` and verify it live. YouTube allows 100 searches a day per project; a run uses up to 5.
+- **Video generation:** Basic is built (Hindi/English voice per scene, one picture per scene, captions, synced; paid from usage-based credits with a Usage page): see [video architecture](../backend/video/ARCHITECTURE.md). Still to do: watch a few live shorts and tune; research and build Pro (AI video clips).
 - **Done when:** a run with `PROVIDERS=real` produces real shorts for the Hindi animal profile, stays under the per-short and daily caps, and survives a server restart mid-run.
 
 ## 5. Google verification (only when other people will connect)

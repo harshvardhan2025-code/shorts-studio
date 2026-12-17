@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import {
   ScriptSchema, scoreTopic, fingerprint, selectTopics, runChecks, hasFailure, redoStepFor, nextState, isAiGenerated,
-  BudgetError, type Script, type ShortState, type Topic, type CheckResult, type RedoStep,
+  BudgetError, type ResearchReport, type Script, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
 } from '@shorts/core'
-import { Meter, ESTIMATE, type Providers, type WordTiming } from '@shorts/providers'
+import { Meter, ESTIMATE, type Providers, type SceneMedia, type WordTiming } from '@shorts/providers'
 
 export interface Profile {
   name: string; niche: string; audience: string; tone: string; language: 'en' | 'hi'; bannedTopics: string[]
@@ -11,10 +11,35 @@ export interface Profile {
 export interface Short {
   id: string; topic: Topic; state: ShortState; attempts: number; script?: Script; durationS?: number
   checks: CheckResult[]; aiGenerated: boolean; videoKey?: string; costUsd: number; error?: string
+  /** Every paid call made for this short (model, units, price). Credits are charged from these. */
+  usage: UsageItem[]
 }
-export interface RunOptions { n: number; capUsdPerShort: number; recentFingerprints: string[]; retries?: number; log?: (m: string) => void; onUpdate?: (r: RunResult) => void }
+export interface RunOptions {
+  n: number; capUsdPerShort: number; recentFingerprints: string[]; retries?: number; log?: (m: string) => void; onUpdate?: (r: RunResult) => void
+  /** Asked before each short. A returned reason (e.g. not enough credits) stops the run there. */
+  beforeShort?: () => Promise<string | undefined>
+}
 export interface Enrichment { keywords: string[]; competitors: string[]; pillars: string[] }
-export interface RunResult { enrich?: Enrichment; topics: Topic[]; selected: Topic[]; shorts: Short[]; discoverUsd: number }
+export interface RunResult {
+  enrich?: Enrichment; topics: Topic[]; selected: Topic[]; shorts: Short[]; discoverUsd: number; research?: ResearchReport
+  /** Paid calls made while finding topics. */
+  discoverUsage?: UsageItem[]
+  /** Why the run stopped before making every selected short. */
+  stopped?: string
+}
+
+/** Scene 1 is the hook plus beat 1 (one picture), then one scene per beat. */
+export function scenesOf(script: Script): { text: string; prompt: string }[] {
+  return script.beats.map((b, i) => ({
+    text: i === 0 ? `${script.hook} ${b.text}` : b.text,
+    prompt: b.visual.prompt ?? b.visual.query,
+  }))
+}
+
+/** Same seed for every picture of one short, so they share a look. */
+const seedOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % 1_000_000
+/** Pause between scenes when the voice provider doesn't say how long a clip is. */
+const SCENE_GAP_S = 0.15
 
 const EnrichSchema = z.object({ keywords: z.array(z.string()), competitors: z.array(z.string()), pillars: z.array(z.string()) })
 const PolicySchema = z.object({ ok: z.boolean(), reason: z.string().optional() })
@@ -37,16 +62,27 @@ export async function runPipeline(profile: Profile, p: Providers, opts: RunOptio
   const found = await runMeter.call('research', ESTIMATE.research, () => p.research.discover(ins.data.keywords, profile.niche, o.n))
   const topics: Topic[] = found.topics.map((t, i) => ({
     id: `t${i + 1}`, title: t.title, angle: t.angle, hook: t.hook, sources: t.sources,
-    score: scoreTopic(t), fingerprint: fingerprint(t.title),
+    score: t.score ?? scoreTopic(t), fingerprint: fingerprint(t.title),
   }))
-  result.topics = topics; result.discoverUsd = runMeter.spent
+  result.topics = topics; result.discoverUsd = runMeter.spent; result.research = found.report; result.discoverUsage = runMeter.usage
   log('select')
   const selected = selectTopics(topics, { n: o.n, banned: profile.bannedTopics, recent: o.recentFingerprints })
   result.selected = selected
 
-  for (const t of selected) await produceShort(profile, t, p, o, result.shorts)
+  for (const t of selected) {
+    const stop = await o.beforeShort?.()
+    if (stop) { result.stopped = stop; log('stopped'); break }
+    await produceShort(profile, t, p, o, result.shorts)
+  }
   log('done')
   return result
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out
 }
 
 async function retry<T>(n: number, fn: () => Promise<T>): Promise<T> {
@@ -61,14 +97,18 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
   const log = o.log ?? (() => {})
   const meter = new Meter(o.capUsdPerShort)
   const tries = o.retries ?? 3
-  const short: Short = { id: `short-${topic.id}`, topic, state: 'queued', attempts: 0, checks: [], aiGenerated: false, costUsd: 0 }
+  const short: Short = { id: `short-${topic.id}`, topic, state: 'queued', attempts: 0, checks: [], aiGenerated: false, costUsd: 0, usage: meter.usage }
   shorts.push(short)
 
   let script: Script | undefined
-  let voice: { audio: Uint8Array; words: WordTiming[] } | undefined
+  /** One voice clip per scene, with its length and its words timed inside the clip. */
+  let voices: { audio: Uint8Array; words: WordTiming[]; durationS: number }[] = []
   let clips: { id: string; bytes: Uint8Array }[] = []
   let aiClips = 0
   let from: RedoStep = 'scripting'
+  const seed = seedOf(topic.fingerprint || topic.title)
+  /** A redo that keeps the picture description doesn't pay for the same picture twice. */
+  const imageCache = new Map<string, Uint8Array>()
 
   try {
     while (true) {
@@ -82,14 +122,36 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       }
       if (from === 'scripting' || from === 'voicing') {
         short.state = 'voicing'; log(`${short.id} voice`)
-        const text = [script!.hook, ...script!.beats.map((b) => b.text)].join(' ')
-        voice = await retry(tries, () => meter.call('tts', ESTIMATE.tts, () => p.tts.speak(text, 'default', script!.language)))
+        voices = []
+        for (const scene of scenesOf(script!)) {
+          const v = await retry(tries, () => meter.call('tts', ESTIMATE.tts, () => p.tts.speak(scene.text, 'default', script!.language)))
+          voices.push({ audio: v.audio, words: v.words, durationS: v.durationS ?? (v.words.at(-1)?.endS ?? 0) + SCENE_GAP_S })
+        }
       }
+      // Scenes play end to end, so each scene's words move by the length of the scenes before it.
+      const words: WordTiming[] = []
+      let offset = 0
+      for (const v of voices) {
+        for (const w of v.words) words.push({ word: w.word, startS: +(w.startS + offset).toFixed(3), endS: +(w.endS + offset).toFixed(3) })
+        offset += v.durationS
+      }
+      const voiceBytes = concatBytes(voices.map((v) => v.audio))
+
       // Visuals always rerun: any earlier redo changes the script or timings they depend on.
       short.state = 'visuals'; log(`${short.id} visuals`)
       clips = []; aiClips = 0
       const used = new Set<string>()
-      for (const b of script!.beats) {
+      if (p.images) {
+        const images = p.images
+        for (const [i, scene] of scenesOf(script!).entries()) {
+          let bytes = imageCache.get(scene.prompt)
+          if (!bytes) {
+            bytes = (await retry(tries, () => meter.call('image', ESTIMATE.image, () => images.generate(scene.prompt, { seed, width: 1080, height: 1920 })))).file
+            imageCache.set(scene.prompt, bytes)
+          }
+          clips.push({ id: `img-${i}`, bytes }); aiClips++
+        }
+      } else for (const b of script!.beats) {
         if (b.visual.kind === 'ai') {
           const g = await retry(tries, () => meter.call('videoGen', ESTIMATE.videoGen, () =>
             p.videoGen.generate(b.visual.prompt ?? b.visual.query, { model: 'default', seconds: 4, aspect: '9:16' })))
@@ -103,8 +165,11 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
         }
       }
       short.state = 'rendering'; log(`${short.id} render`)
+      const scenes: SceneMedia[] | undefined = p.images
+        ? voices.map((v, i) => ({ audio: v.audio, durationS: v.durationS, words: v.words, image: clips[i]!.bytes }))
+        : undefined
       const out = await retry(tries, () => meter.call('render', ESTIMATE.render, () => p.renderer.render({
-        script: script!, voice: voice!.audio, words: voice!.words, clips: clips.map((c) => c.bytes),
+        script: script!, voice: voiceBytes, words, clips: clips.map((c) => c.bytes), scenes,
       })))
 
       short.state = 'checking'; short.attempts++; log(`${short.id} check (attempt ${short.attempts})`)

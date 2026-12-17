@@ -51,15 +51,20 @@ See [DEFERRED.md](DEFERRED.md). The main ones: no sign-in yet (everything belong
 
 ## Hosting decision
 
-**Decided (Dec 2026): self-managed Postgres on Fly.io or Railway, next to the worker**, instead of the SOW's Supabase. Fly vs Railway is still open (see below). What this changes compared with the SOW:
+**Decided (17 Dec 2026): cloud Postgres on Aiven** (replaces the earlier Fly.io/Railway choice; not Supabase). The database has moved; the web app still runs locally.
 
-| SOW assumed (Supabase) | Now |
+Settings, in `apps/web/.env.local`:
+
+- `DATABASE_URL`: the Aiven Service URI. Empty means the local docker database.
+- `DATABASE_CA_CERT`: path to the project CA certificate downloaded from the Aiven console (`data/aiven-ca.pem`). The server is verified against it. `?sslmode=require` alone only encrypts.
+
+`pnpm db:migrate` reads the same file. Tests always use the local `shorts_test` database.
+
+What we still own:
+
+| Topic | State |
 |---|---|
-| Supabase Auth for sign-in | We need our own sign-in (Auth.js or Better Auth on our `users` table, or Clerk). Open item in DEFERRED.md. |
-| Supabase Realtime for live status | Not available. The UI already polls every 1.2 s, which is fine. |
-| Managed backups and point-in-time recovery | **We own backups.** Nightly `pg_dump` to object storage plus the platform's volume snapshots, and a restore drill before real users (*verify current Fly/Railway snapshot features*). |
-| Row-level security as the main safety net | App-level scoping by user id (already built). RLS becomes optional defence in depth. |
-| Pooler for serverless web | Not needed if the web app also runs as a long-lived container next to the database. |
-| pgvector included | Use the `pgvector/pgvector:pg16` image (same as local). |
-
-Unchanged: the schema, migrations, Drizzle, `DATABASE_URL`, and the three environments (local, staging, production, each with its own database).
+| Sign-in | Our own (Auth.js, Better Auth or Clerk). Open item in DEFERRED.md. |
+| Backups | Check what the chosen Aiven plan keeps; our own `pg_dump` and a restore drill are still to do. |
+| Row-level security | App-level scoping by user id (already built). RLS is optional defence in depth. |
+| Environments | One Aiven database today; staging and production need their own. |

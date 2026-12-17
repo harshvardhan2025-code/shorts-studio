@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
+  bigint, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
 } from 'drizzle-orm/pg-core'
 
 export const platformEnum = pgEnum('platform', ['youtube', 'instagram'])
@@ -115,6 +115,44 @@ export const scheduledPosts = pgTable('scheduled_posts', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('ix_posts_account').on(t.connectedAccountId, t.publishAt)])
+
+/**
+ * One row per paid model call (voice, picture, timings, Gemini). The id is the pipeline's usage id, so saving the same
+ * call again (runs are saved at every step) never charges twice. Keeps the price it was charged at.
+ * Money is in micro-dollars: 1 credit = $1 = 1,000,000.
+ */
+export const usageEvents = pgTable('usage_events', {
+  id: uuid('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  connectedAccountId: uuid('connected_account_id').references(() => connectedAccounts.id, { onDelete: 'set null' }),
+  runId: text('run_id'),
+  /** The pipeline's short key (e.g. "short-t1") and topic, so per-short cost survives deleting the short. */
+  shortKey: text('short_key'),
+  shortTitle: text('short_title'),
+  step: text('step').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  units: real('units').notNull(),
+  unit: text('unit').notNull(),
+  unitPriceUsd: real('unit_price_usd').notNull(),
+  costMicros: bigint('cost_micros', { mode: 'number' }).notNull(),
+  multiplier: real('multiplier').notNull().default(1),
+  creditsMicros: bigint('credits_micros', { mode: 'number' }).notNull(),
+  /** False when the short it was for did not become a finished video. Still charged: the provider charged us. */
+  ok: boolean('ok').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ix_usage_user_time').on(t.userId, t.createdAt), index('ix_usage_run').on(t.runId)])
+
+/** Every change to a user's credits. Balance = sum of `delta_micros`. Usage rows point at their event (once each). */
+export const creditLedger = pgTable('credit_ledger', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  deltaMicros: bigint('delta_micros', { mode: 'number' }).notNull(),
+  /** 'top_up' (test credits for now) or 'usage'. */
+  reason: text('reason').notNull(),
+  usageEventId: uuid('usage_event_id').unique().references(() => usageEvents.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('ix_ledger_user').on(t.userId, t.createdAt)])
 
 /** One row per finished pipeline run (done or failed), so run history survives restarts. Live progress stays in memory. */
 export const pipelineRuns = pgTable('pipeline_runs', {

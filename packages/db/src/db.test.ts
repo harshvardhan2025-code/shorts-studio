@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
+import { usageItem } from '@shorts/core'
 import {
-  applyAutofill, channelProfiles, saveRun, listRunSummaries, getRunRow, saveRunShorts, listShorts, getShort, spentSince, createPost, deletePost, getPost, listPosts, updatePost, deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, listAccounts, makeDb, recentFingerprints,
-  recordTopics, runMigrations, setAccountStatus, setEmbedding, updateProfile, upsertAccount, type AccountInput,
+  applyAutofill, channelProfiles, saveRun, listRunSummaries, getRunRow, purgeOldResearch, saveRunShorts, listShorts, getShort, deleteShort, spentSince, createPost, deletePost, getPost, listPosts, updatePost, deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, listAccounts, makeDb, recentFingerprints,
+  recordTopics, runMigrations, addCredits, creditBalance, recordUsage, runUsage, usageReport, type UsageRecord, setAccountStatus, setEmbedding, updateProfile, upsertAccount, type AccountInput,
 } from './index'
 
 // Real Postgres (docker compose up -d db). Fails loudly if it is not running, never silently skips.
@@ -256,10 +257,16 @@ describe('generated shorts (library)', () => {
     expect(await getShort(db, b.id, mine.id)).toBeUndefined()
   })
 
-  it('sums real spend only, since a time', async () => {
+  it('sums real spend only, since a time, and deleting a short does not lower it', async () => {
     const a = await upsertAccount(db, acct(userId))
-    await saveRunShorts(db, a.id, 'run-1', false, [sh(1), sh(2)])
-    await saveRunShorts(db, a.id, 'run-2', true, [sh(3, { costUsd: 9 })])
+    const at = new Date()
+    const run = (id: string, sample: boolean, costUsd: number) => ({
+      id, accountId: a.id, sample, status: 'done' as const, profile: {}, result: {}, topicCount: 1, readyCount: 1, shortCount: 1, costUsd, startedAt: at, finishedAt: at,
+    })
+    await saveRunShorts(db, a.id, 'run-1', false, [sh(1)])
+    await saveRun(db, run('run-1', false, 1))
+    await saveRun(db, run('run-2', true, 9))
+    await deleteShort(db, a.id, (await listShorts(db, a.id))[0]!.id)
     expect(await spentSince(db, a.id, new Date(Date.now() - 3600_000))).toBeCloseTo(1.0)
     expect(await spentSince(db, a.id, new Date(Date.now() + 3600_000))).toBe(0)
   })
@@ -274,10 +281,73 @@ describe('generated shorts (library)', () => {
   })
 })
 
+describe('deleting a short', () => {
+  const sh = { title: 'T', topicTitle: 'T', state: 'ready', hook: '', description: '', hashtags: [], aiGenerated: true, costUsd: 0, checks: [], videoFile: 'v.mp4' }
+  const setup = async () => {
+    const a = await upsertAccount(db, acct(userId))
+    await saveRunShorts(db, a.id, 'run-1', false, [sh])
+    const s = (await listShorts(db, a.id))[0]!
+    const post = (status: 'uploading' | 'scheduled' | 'failed') => createPost(db, { connectedAccountId: a.id, generatedShortId: s.id, title: 'T', description: '', hashtags: [], aiGenerated: true, videoFile: 'v.mp4', publishAt: new Date(Date.now() + 86400000) }).then(async (p) => { await updatePost(db, p.id, { status }); return p })
+    return { a, s, post }
+  }
+
+  it('removes the short and its failed posts, and returns the video file', async () => {
+    const { a, s, post } = await setup()
+    await post('failed')
+    expect(await deleteShort(db, a.id, s.id)).toEqual({ ok: true, videoFile: 'v.mp4' })
+    expect(await listShorts(db, a.id)).toEqual([])
+    expect(await listPosts(db, a.id)).toEqual([])
+  })
+
+  it('keeps the record of a video that is already on YouTube', async () => {
+    const { a, s, post } = await setup()
+    await post('scheduled')
+    expect(await deleteShort(db, a.id, s.id)).toMatchObject({ ok: true })
+    expect(await listPosts(db, a.id)).toMatchObject([{ status: 'scheduled', generatedShortId: null }])
+  })
+
+  it('refuses while the short is uploading', async () => {
+    const { a, s, post } = await setup()
+    await post('uploading')
+    expect(await deleteShort(db, a.id, s.id)).toEqual({ ok: false, reason: 'uploading' })
+    expect(await listShorts(db, a.id)).toHaveLength(1)
+  })
+
+  it('cannot delete through another account, or with a bad id', async () => {
+    const { a, s } = await setup()
+    const b = await upsertAccount(db, acct(userId, { externalId: 'UC2' }))
+    expect(await deleteShort(db, b.id, s.id)).toEqual({ ok: false, reason: 'not_found' })
+    expect(await deleteShort(db, a.id, 'nope')).toEqual({ ok: false, reason: 'not_found' })
+    expect(await listShorts(db, a.id)).toHaveLength(1)
+  })
+})
+
 describe('pipeline run history', () => {
+  it('updates the same row as a run progresses, and never another account’s', async () => {
+    const a = await upsertAccount(db, acct(userId))
+    const b = await upsertAccount(db, acct(userId, { externalId: 'UC2' }))
+    const at = new Date()
+    const row = { id: 'run-p', accountId: a.id, sample: true, status: 'running' as const, profile: {}, result: { topics: [] }, topicCount: 0, readyCount: 0, shortCount: 0, costUsd: 0, startedAt: at, finishedAt: at }
+    await saveRun(db, row)
+    await saveRun(db, { ...row, status: 'done', result: { topics: [{ id: 't1' }] }, topicCount: 1 })
+    await saveRun(db, { ...row, accountId: b.id, topicCount: 9 })
+    expect(await getRunRow(db, a.id, 'run-p')).toMatchObject({ status: 'done', topicCount: 1, result: { topics: [{ id: 't1' }] } })
+    expect(await getRunRow(db, b.id, 'run-p')).toBeUndefined()
+  })
+
   const run = (accountId: string, id: string, startedAt: string, over = {}) => ({
     id, accountId, sample: true, status: 'done' as const, profile: { niche: 'n' }, result: { topics: [{ id: 't1' }] },
     topicCount: 3, readyCount: 3, shortCount: 3, costUsd: 0.8, startedAt: new Date(startedAt), finishedAt: new Date(startedAt), ...over,
+  })
+
+  it('drops saved Explore evidence older than 30 days and keeps the rest of the run', async () => {
+    const a = await upsertAccount(db, acct(userId))
+    const result = { topics: [], research: { terms: ['x'] } }
+    await saveRun(db, run(a.id, 'run-old', '2020-01-01T10:00:00Z', { result, finishedAt: new Date('2020-01-01T10:05:00Z') }))
+    await saveRun(db, run(a.id, 'run-new', '2030-01-01T10:00:00Z', { result, finishedAt: new Date('2030-01-01T10:05:00Z') }))
+    await purgeOldResearch(db)
+    expect((await getRunRow(db, a.id, 'run-old'))!.result).toEqual({ topics: [] })
+    expect((await getRunRow(db, a.id, 'run-new'))!.result).toEqual(result)
   })
 
   it('keeps every run, newest first, and returns the full result for one', async () => {
@@ -299,5 +369,60 @@ describe('pipeline run history', () => {
     expect(await listRunSummaries(db, a.id)).toHaveLength(1)
     expect(await getRunRow(db, b.id, 'run-a')).toBeUndefined()
     expect(await listRunSummaries(db, b.id)).toEqual([])
+  })
+})
+
+describe('credits and usage', () => {
+  const item = (over: Partial<UsageRecord> = {}): UsageRecord => ({
+    ...usageItem('image', 'pollinations', 'black-forest-labs/flux.1-schnell', 'images', 1), ok: true, shortKey: 'short-t1', shortTitle: 'Lion and mouse', ...over,
+  })
+
+  it('charges each paid call once, however often the run is saved', async () => {
+    const a = await upsertAccount(db, acct(userId))
+    await addCredits(db, userId, 5_000_000)
+    const calls = [item(), item({ ...usageItem('voice', 'pollinations', 'microsoft/mai-voice-2.1', 'audio_tokens', 100), ok: true })]
+    expect(await recordUsage(db, userId, { accountId: a.id, runId: 'run-1' }, calls)).toBe(2000 + 1650)
+    expect(await recordUsage(db, userId, { accountId: a.id, runId: 'run-1' }, calls)).toBe(0)
+    expect(await creditBalance(db, userId)).toBe(5_000_000 - 3650)
+  })
+
+  it('applies the multiplier to credits but keeps the real cost', async () => {
+    await recordUsage(db, userId, {}, [item()], 2)
+    const r = await usageReport(db, userId, { days: 30 })
+    expect(r.byModel[0]).toMatchObject({ model: 'black-forest-labs/flux.1-schnell', calls: 1, costMicros: 2000, creditsMicros: 4000 })
+    expect(r.balanceMicros).toBe(-4000)
+  })
+
+  it('marks a call failed later without charging again', async () => {
+    const it1 = item()
+    await recordUsage(db, userId, { runId: 'run-1' }, [it1])
+    await recordUsage(db, userId, { runId: 'run-1' }, [{ ...it1, ok: false }])
+    const r = await usageReport(db, userId, { days: 30 })
+    expect(r.byModel[0]).toMatchObject({ calls: 1, failed: 1, creditsMicros: 2000 })
+  })
+
+  it('reports spend by day and step, by model, and by run with per-short detail', async () => {
+    const a = await upsertAccount(db, acct(userId))
+    await recordUsage(db, userId, { accountId: a.id, runId: 'run-1' }, [item(), item(), item({ ...usageItem('script', 'gemini', 'gemini-3.8-flash', 'input_tokens', 1000), ok: true })])
+    await recordUsage(db, userId, { accountId: a.id, runId: 'run-1' }, [item({ shortKey: 'short-t2', shortTitle: 'Second' })])
+    const r = await usageReport(db, userId, { days: 7 })
+    expect(r.spent.todayMicros).toBe(6000 + 750)
+    expect(r.byDay.find((d) => d.step === 'image')?.creditsMicros).toBe(6000)
+    expect(r.byModel.map((m) => m.model)).toEqual(['black-forest-labs/flux.1-schnell', 'gemini-3.8-flash'])
+    expect(r.byRun).toEqual([expect.objectContaining({ runId: 'run-1', accountTitle: 'Channel One', shorts: 2, creditsMicros: 6750 })])
+    const detail = await runUsage(db, userId, 'run-1')
+    expect(detail.find((d) => d.shortKey === 'short-t1' && d.step === 'image')).toMatchObject({ calls: 2, creditsMicros: 4000 })
+  })
+
+  it("never shows another user's usage, and filters by channel", async () => {
+    const other = (await ensureUser(db, 'b@test.dev')).id
+    const a = await upsertAccount(db, acct(userId))
+    await recordUsage(db, other, { runId: 'run-x' }, [item()])
+    await recordUsage(db, userId, { accountId: a.id, runId: 'run-1' }, [item()])
+    await recordUsage(db, userId, { runId: 'run-2' }, [item()])
+    expect((await usageReport(db, userId, { days: 30 })).byRun.map((r) => r.runId).sort()).toEqual(['run-1', 'run-2'])
+    expect((await usageReport(db, userId, { days: 30, accountId: a.id })).byRun.map((r) => r.runId)).toEqual(['run-1'])
+    expect(await runUsage(db, userId, 'run-x')).toEqual([])
+    expect(await creditBalance(db, other)).toBe(-2000)
   })
 })

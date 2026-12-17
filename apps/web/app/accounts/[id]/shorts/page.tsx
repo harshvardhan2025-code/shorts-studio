@@ -63,7 +63,7 @@ export default function ShortsPage() {
     setTab(t && TABS.some((x) => x.key === t) ? t : 'ready')
   }, [])
   const go = (t: Tab, r = run) => {
-    setTab(t); setRun(r)
+    setTab(t); setRun(r); setPicked({})
     const q = new URLSearchParams(); if (t !== 'ready') q.set('tab', t); if (r) q.set('run', r)
     window.history.replaceState(null, '', `/accounts/${id}/shorts${q.size ? `?${q}` : ''}`)
   }
@@ -128,6 +128,24 @@ export default function ShortsPage() {
     await loadPosts()
   }
 
+  async function remove(list: LibShort[]) {
+    const onYouTube = list.filter((s) => s.post).length
+    const what = list.length === 1 ? `"${list[0]!.title}"` : `${list.length} shorts`
+    const note = onYouTube ? ' The video already on YouTube stays there and a scheduled one will still publish. Delete it in YouTube Studio.' : ''
+    if (!window.confirm(`Delete ${what}? This cannot be undone.${note}`)) return
+    setError(''); setBusy(true)
+    let failed = ''
+    for (const s of list) {
+      const res = await fetch(`/api/accounts/${id}/shorts/${s.id}`, { method: 'DELETE' })
+      if (!res.ok) failed = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Could not delete.'
+    }
+    setBusy(false); setPicked({}); setError(failed); await loadPosts()
+  }
+
+  const deletable = tab === 'attention' || tab === 'all' ? (lib?.shorts ?? []).filter((s) => s.post?.status !== 'uploading') : []
+  const marked = deletable.filter((s) => picked[s.id])
+  const allMarked = deletable.length > 0 && marked.length === deletable.length
+
   const postRows = posts.filter((p) => (tab === 'published' ? p.status === 'published' : p.status !== 'published'))
 
   return (
@@ -167,7 +185,10 @@ export default function ShortsPage() {
             <>
               <div className="row" style={{ marginBottom: 12 }}>
                 <span className="small mute">{chosen.length} of {candidates.length} selected</span>
-                <button className="btn sm secondary" onClick={() => setPicked(allSelected ? {} : Object.fromEntries(candidates.map((s) => [s.id, true])))}>{allSelected ? 'Clear' : 'Select all'}</button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {chosen.length > 0 && <button className="btn sm secondary" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => void remove(chosen)}>Delete {chosen.length}</button>}
+                  <button className="btn sm secondary" onClick={() => setPicked(allSelected ? {} : Object.fromEntries(candidates.map((s) => [s.id, true])))}>{allSelected ? 'Clear' : 'Select all'}</button>
+                </div>
               </div>
               <div className="plist">
                 {candidates.map((s, i) => (
@@ -221,6 +242,15 @@ export default function ShortsPage() {
             <p style={{ margin: 0 }}>{counts.all === 0 ? 'Shorts appear here after you run the pipeline.' : 'Shorts that fail the quality checks twice show up here.'}</p>
             {counts.all === 0 && <Link className="btn" href={`/accounts/${id}/pipeline`}>Go to pipeline</Link>}</div>
         ) : (
+          <>
+          {deletable.length > 0 && (
+            <div className="row" style={{ marginBottom: 12 }}>
+              <span className="small mute">{marked.length} of {deletable.length} selected</span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {marked.length > 0 && <button className="btn sm secondary" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => void remove(marked)}>Delete {marked.length}</button>}
+                <button className="btn sm secondary" onClick={() => setPicked(allMarked ? {} : Object.fromEntries(deletable.map((s) => [s.id, true])))}>{allMarked ? 'Clear' : 'Select all'}</button>
+              </div>
+            </div>)}
           <div className="grid g3">
             {(lib?.shorts ?? []).map((s) => {
               const st = shortStatus(s)
@@ -232,7 +262,10 @@ export default function ShortsPage() {
                       ? <video src={`/api/videos/${s.videoFile}#t=1`} controls playsInline preload="metadata" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', background: '#000' }} />
                       : <><div className="h">{s.hook || s.title}</div><div className="t">No video was made</div></>}
                   </div>
-                  <b style={{ fontSize: 14, display: 'block', marginTop: 14 }}>{s.title}</b>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 14 }}>
+                    {s.post?.status !== 'uploading' && <input type="checkbox" style={{ width: 'auto', flex: 'none', marginTop: 3 }} checked={!!picked[s.id]} onChange={(e) => setPicked({ ...picked, [s.id]: e.target.checked })} />}
+                    <b style={{ fontSize: 14 }}>{s.title}</b>
+                  </label>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     <span className={'pill ' + st.tone}>{st.label}</span>
                     {s.sample && <span className="pill warn" title="Made by sample providers">Sample</span>}
@@ -241,11 +274,15 @@ export default function ShortsPage() {
                   <div className="small mute" style={{ marginTop: 6 }}>{s.durationS ? `${s.durationS}s · ` : ''}${s.costUsd.toFixed(2)} · made {made(s.createdAt)}</div>
                   {s.error && <p className="small" style={{ color: 'var(--bad)' }}>{s.error}</p>}
                   {issues.length > 0 && <div className="checks">{issues.map((c) => <span key={c.check} className={'pill ' + (c.level === 'fail' ? 'bad' : 'warn')} title={c.detail}>{c.check}</span>)}</div>}
-                  {s.state === 'ready' && !s.post && <div style={{ marginTop: 12 }}><button className="btn sm" onClick={() => go('ready', s.runId)}>Schedule →</button></div>}
-                  {s.post?.platformVideoId && <div style={{ marginTop: 12 }}><a className="btn sm secondary" target="_blank" rel="noreferrer" href={`https://studio.youtube.com/video/${s.post.platformVideoId}/edit`}>Open in Studio</a></div>}
+                  <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {s.state === 'ready' && !s.post && <button className="btn sm" onClick={() => go('ready', s.runId)}>Schedule →</button>}
+                    {s.post?.platformVideoId && <a className="btn sm secondary" target="_blank" rel="noreferrer" href={`https://studio.youtube.com/video/${s.post.platformVideoId}/edit`}>Open in Studio</a>}
+                    {s.post?.status !== 'uploading' && <button className="btn sm secondary" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => void remove([s])}>Delete</button>}
+                  </div>
                 </div>)
             })}
-          </div>))}
+          </div>
+          </>))}
     </>
   )
 }

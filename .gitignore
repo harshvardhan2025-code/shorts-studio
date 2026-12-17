@@ -12,3 +12,7 @@ client_secret_*.json
 .github/modernize/
 .claude/settings.local.json
 .DS_Store
+
+# other channels' YouTube data: not to be committed or kept past 30 days
+experiments/spike-result*.json
+.turbo

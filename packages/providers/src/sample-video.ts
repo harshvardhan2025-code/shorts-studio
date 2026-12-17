@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fromRoot } from '@shorts/core/paths'
 import type { Renderer, Storage } from './types'
 
 /**
@@ -76,7 +77,7 @@ export const sampleRenderer: Renderer = {
 }
 
 /** Local-disk storage under data/videos (served by /api/videos/[key]). */
-export const videoDir = () => resolve(process.env.VIDEO_DIR ?? join(process.cwd(), 'data', 'videos'))
+export const videoDir = () => fromRoot(process.env.VIDEO_DIR ?? join('data', 'videos'))
 export const diskStorage: Storage = {
   async put(key, body) {
     const f = join(videoDir(), key)

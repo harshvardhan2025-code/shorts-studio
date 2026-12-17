@@ -16,6 +16,7 @@ export default function PipelinePage() {
   const [open, setOpen] = useState(false) // run list is collapsed by default
   const [acct, setAcct] = useState<AccountView | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
+  const [credits, setCredits] = useState<{ balanceMicros: number; basic: boolean; perShortUsd: number } | null>(null)
 
   useEffect(() => { const q = new URLSearchParams(window.location.search).get('step'); if (q !== null && /^[0-3]$/.test(q)) setPicked(Number(q)) }, [])
   useEffect(() => {
@@ -32,6 +33,14 @@ export default function PipelinePage() {
       if (r.ok) setHistory(await r.json())
     })()
   }, [id, run?.id, run?.status, starting])
+
+  // Balance and the rough cost of a short, refreshed when a run starts or ends.
+  useEffect(() => {
+    void (async () => {
+      const r = await fetch('/api/usage/balance', { cache: 'no-store' })
+      if (r.ok) setCredits(await r.json())
+    })()
+  }, [run?.status, starting])
 
   const live = history.find((h) => h.status === 'running')
   const shown = history.find((h) => h.id === run?.id) ?? history[0] // the run being viewed
@@ -57,21 +66,33 @@ export default function PipelinePage() {
   const cost = run ? run.result.discoverUsd + run.result.shorts.reduce((a, s) => a + s.costUsd, 0) : 0
   // Show the step being worked on while running, the last step when finished, unless the user clicked one.
   const view = picked ?? (run ? (run.status === 'done' ? STAGES.length - 1 : Math.min(stageIdx, STAGES.length - 1)) : 0)
-  const sampleMode = run ? !!run.sample : true
+  const sampleMode = run ? !!run.sample && !run.result.research : true
+  // Real Basic video: said by a live run, or seen in a saved run's usage (pictures were paid for).
+  const basicVideo = !!run && (run.media === 'basic' || run.result.shorts.some((s) => s.usage?.some((u) => u.step === 'image')))
+  const n = acct?.profile.shortsPerRun ?? 3
 
   return (
     <>
       <div className="ph">
         <div><div className="eyebrow">Step 2</div><h1>Pipeline</h1>
           <p>One press researches trending topics, picks the best, writes and produces the shorts, and checks them automatically. No manual step until scheduling.</p></div>
-        <button className="btn lg" onClick={() => void guardedStart()} disabled={!canRun}>{(running || starting) && <span className="spin" />}{running || starting ? 'Running…' : sampleMode ? 'Run sample pipeline' : 'Run pipeline'}</button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+          <button className="btn lg" onClick={() => void guardedStart()} disabled={!canRun}>{(running || starting) && <span className="spin" />}{running || starting ? 'Running…' : sampleMode ? 'Run sample pipeline' : 'Run pipeline'}</button>
+          {credits && (
+            <Link href="/usage" className="tiny mute">
+              Balance {(credits.balanceMicros / 1e6).toFixed(4)} credits{credits.basic ? ` · about ${credits.perShortUsd.toFixed(2)} per short, ${(credits.perShortUsd * n).toFixed(2)} for ${n}` : ''}
+            </Link>)}
+        </div>
       </div>
 
       {acct && !ready && (
         <div className="banner warn"><span>Add a channel name and niche in the profile before running.</span><Link className="btn sm" href={`/accounts/${id}/profile`}>Open profile</Link></div>)}
       {error && <div className="banner bad"><span>{error}</span></div>}
-      {run?.sample && (
-        <div className="banner warn"><span><b>Sample data.</b> Trend research, scripts and videos need AI and video provider keys, which are not connected yet. The results are placeholders to test the flow. Nothing comes from your channel and none of it is saved to your profile.</span></div>)}
+      {run?.result.stopped && <div className="banner warn"><span>{run.result.stopped}</span><Link className="btn sm" href="/usage">Usage</Link></div>}
+      {run?.result.research && run.sample && !basicVideo && (
+        <div className="banner warn"><span><b>Real topics and scripts, placeholder video.</b> Topics come from YouTube and Google Trends, and Gemini wrote the scripts. Voice and visuals are not connected yet.</span></div>)}
+      {run?.sample && !run.result.research && (
+        <div className="banner warn"><span><b>Sample data.</b> Real topics and scripts need GEMINI_API_KEY in apps/web/.env.local. Video providers are not connected yet. The results are placeholders to test the flow. Nothing comes from your channel and none of it is saved to your profile.</span></div>)}
 
       {history.length > 0 && (
         <div className="card flat" style={{ marginBottom: 16 }}>
@@ -98,7 +119,7 @@ export default function PipelinePage() {
                       <span className="when">{at(h.startedAt)}{i === 0 && <span className="pill" style={{ marginLeft: 8 }}>latest</span>}</span>
                       <span className={'pill ' + (h.status === 'done' ? 'ok' : 'bad')}>{h.status === 'done' ? 'Done' : 'Failed'}</span>
                       {h.sample && <span className="pill warn">Sample</span>}
-                      <span className="small mute sum">{h.topicCount} {h.topicCount === 1 ? 'topic' : 'topics'} · {h.readyCount} of {h.shortCount} {h.shortCount === 1 ? 'short' : 'shorts'} ready · ${h.costUsd.toFixed(2)}</span>
+                      <span className="small mute sum">{h.topicCount} {h.topicCount === 1 ? 'topic' : 'topics'} · {h.readyCount} of {h.shortCount} {h.shortCount === 1 ? 'short' : 'shorts'} ready · {h.costUsd.toFixed(4)} credits</span>
                     </button>))}
                 </div>)}
             </>)}
@@ -120,7 +141,7 @@ export default function PipelinePage() {
           <div className="grid" style={{ marginBottom: 16, gridTemplateColumns: "repeat(3,1fr)" }}>
             <div className="tile"><b>{run.result.topics.length}</b><span>topics found, best {run.result.selected.length} picked automatically</span></div>
             <div className="tile"><b>{ok}</b><span>shorts ready</span></div>
-            <div className="tile"><b>${cost.toFixed(2)}</b><span>cost{run.sample ? ' (sample)' : ''}</span></div>
+            <div className="tile"><b>{cost.toFixed(4)}</b><span>{run.sample && !run.result.research && !basicVideo ? 'cost (sample, not charged)' : <>credits used · <Link href="/usage">details</Link></>}</span></div>
           </div>
           <div className="card" style={{ marginBottom: 16 }}><StepDetail run={run} step={view} accountId={id} /></div>
           {run.status === 'done' && (

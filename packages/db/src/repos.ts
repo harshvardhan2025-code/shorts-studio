@@ -224,10 +224,33 @@ export async function getShort(db: Db, accountId: string, shortId: string): Prom
   return row
 }
 
-/** Real money spent by this account's runs since `since` (sample runs cost nothing real and are ignored). */
+export type DeleteShortResult = { ok: true; videoFile: string | null } | { ok: false; reason: 'not_found' | 'uploading' }
+
+/**
+ * Delete a generated short. Posts that never reached the platform (failed, or deleted there) go with it. Posts for a
+ * video that is on the platform stay, so the user can still find and manage it. The caller removes the video file.
+ */
+export async function deleteShort(db: Db, accountId: string, shortId: string): Promise<DeleteShortResult> {
+  if (!z.string().uuid().safeParse(shortId).success) return { ok: false, reason: 'not_found' }
+  return db.transaction(async (tx) => {
+    const mine = and(eq(generatedShorts.id, shortId), eq(generatedShorts.connectedAccountId, accountId))
+    const [short] = await tx.select().from(generatedShorts).where(mine).for('update')
+    if (!short) return { ok: false, reason: 'not_found' }
+    const posts = await tx.select().from(scheduledPosts).where(eq(scheduledPosts.generatedShortId, shortId))
+    if (posts.some((p) => p.status === 'uploading')) return { ok: false, reason: 'uploading' }
+    for (const p of posts) if (!holds(p)) await tx.delete(scheduledPosts).where(eq(scheduledPosts.id, p.id))
+    await tx.delete(generatedShorts).where(mine)
+    return { ok: true, videoFile: short.videoFile }
+  })
+}
+
+/**
+ * Real money spent by this account's runs since `since` (sample runs cost nothing real and are ignored). Read from the run
+ * history, not the shorts, so deleting a short cannot lower it and reopen the daily cap.
+ */
 export async function spentSince(db: Db, accountId: string, since: Date): Promise<number> {
-  const [r] = await db.select({ usd: sql<number>`coalesce(sum(${generatedShorts.costUsd}), 0)` }).from(generatedShorts)
-    .where(and(eq(generatedShorts.connectedAccountId, accountId), eq(generatedShorts.sample, false), gte(generatedShorts.createdAt, since)))
+  const [r] = await db.select({ usd: sql<number>`coalesce(sum(${pipelineRuns.costUsd}), 0)` }).from(pipelineRuns)
+    .where(and(eq(pipelineRuns.connectedAccountId, accountId), eq(pipelineRuns.sample, false), gte(pipelineRuns.finishedAt, since)))
   return Number(r?.usd ?? 0)
 }
 
@@ -236,14 +259,22 @@ export async function spentSince(db: Db, accountId: string, since: Date): Promis
 export type PipelineRun = typeof pipelineRuns.$inferSelect
 export type RunSummary = Omit<PipelineRun, 'profile' | 'result'>
 export interface RunInput {
-  id: string; accountId: string; sample: boolean; status: 'done' | 'failed'; error?: string
+  id: string; accountId: string; sample: boolean; status: 'running' | 'done' | 'failed'; error?: string
   profile: Record<string, unknown>; result: Record<string, unknown>
   topicCount: number; readyCount: number; shortCount: number; costUsd: number; startedAt: Date; finishedAt: Date
 }
 
 export async function saveRun(db: Db, r: RunInput): Promise<void> {
   const { accountId, error, ...rest } = r
-  await db.insert(pipelineRuns).values({ ...rest, connectedAccountId: accountId, error: error ?? null }).onConflictDoNothing()
+  const row = { ...rest, connectedAccountId: accountId, error: error ?? null }
+  // The same row is written again as the run progresses; finishedAt is the time of the latest save until it ends.
+  await db.insert(pipelineRuns).values(row).onConflictDoUpdate({ target: pipelineRuns.id, set: row, setWhere: eq(pipelineRuns.connectedAccountId, accountId) })
+}
+
+/** YouTube data about other channels may not be kept beyond 30 days: drop saved Explore evidence after that. */
+export async function purgeOldResearch(db: Db, days = 30): Promise<void> {
+  const before = new Date(Date.now() - days * 86400000).toISOString()
+  await db.execute(sql`update pipeline_runs set result = result - 'research' where finished_at < ${before}::timestamptz and jsonb_exists(result, 'research')`)
 }
 
 /** Newest first, without the big result payload. */

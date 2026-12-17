@@ -46,7 +46,7 @@ export function makeFakeProviders(opts: FakeOptions = {}): Providers {
     },
     tts: {
       async speak(text) {
-        return { audio: enc(`VOICE:${text}`), words: timings(text), usd: 0.05 }
+        return { audio: enc(`VOICE:${text}`), words: timings(text), usd: 0.01 }
       },
     },
     stock: {

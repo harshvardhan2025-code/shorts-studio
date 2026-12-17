@@ -1,0 +1,140 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { makeFakeProviders } from '@shorts/providers'
+import { alignWords, buildAss, basicConfig, makePollinations, withBasic, type Pollinations } from './index'
+
+const audioRes = (bytes = [1, 2, 3]) => new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'audio/mpeg' } })
+const errRes = (status: number, message: string) =>
+  new Response(JSON.stringify({ success: false, error: { message } }), { status, headers: { 'content-type': 'application/json' } })
+
+describe('Pollinations client', () => {
+  it('sends the key as a Bearer token and retries a busy reply', async () => {
+    const seen: RequestInit[] = []
+    const waits: number[] = []
+    const replies = [errRes(503, 'busy'), audioRes()]
+    const pol = makePollinations({ apiKey: 'sk_test', fetch: async (_u, init) => { seen.push(init!); return replies.shift()! }, sleep: async (ms) => { waits.push(ms) } })
+    const out = await pol.speech('zyphra/zonos3-mini', 'alloy', 'hello')
+    expect([...out]).toEqual([1, 2, 3])
+    expect(waits).toEqual([3000])
+    expect((seen[0]!.headers as Record<string, string>).Authorization).toBe('Bearer sk_test')
+    expect(JSON.parse(String(seen[0]!.body))).toEqual({ model: 'zyphra/zonos3-mini', voice: 'alloy', input: 'hello' })
+  })
+  it('fails at once on a request error, with the reason', async () => {
+    let calls = 0
+    const pol = makePollinations({ apiKey: 'k', fetch: async () => { calls++; return errRes(402, 'This model uses the paid balance only') }, sleep: async () => {} })
+    await expect(pol.speech('m', 'v', 't')).rejects.toThrow(/voice failed: 402 This model uses the paid balance only/)
+    expect(calls).toBe(1)
+  })
+  it('gives up after three busy retries', async () => {
+    let calls = 0
+    const pol = makePollinations({ apiKey: 'k', fetch: async () => { calls++; return errRes(429, 'slow down') }, sleep: async () => {} })
+    await expect(pol.image('m', 'a lion', { seed: 1, width: 1080, height: 1920 })).rejects.toThrow(/image failed: 429/)
+    expect(calls).toBe(4)
+  })
+  it('reads word timings and drops punctuation-only words', async () => {
+    const pol = makePollinations({
+      apiKey: 'k', sleep: async () => {},
+      fetch: async () => new Response(JSON.stringify({ words: [{ word: ' शेर', start: 0, end: 0.4 }, { word: '।', start: 0.4, end: 0.5 }], usage: { seconds: 4 } }), { headers: { 'content-type': 'application/json' } }),
+    })
+    expect(await pol.transcribe('openai/whisper-large-v3', new Uint8Array([1]), 'hi')).toEqual({ words: [{ word: 'शेर', start: 0, end: 0.4 }], seconds: 4 })
+  })
+})
+
+describe('caption timing', () => {
+  it("uses Whisper's times with the script's spelling when the word counts match", () => {
+    const r = alignWords('एक नन्हा चूहा', [{ word: 'एक', start: 0.1, end: 0.3 }, { word: 'नन्हा', start: 0.3, end: 0.6 }, { word: 'चुहा', start: 0.6, end: 1 }], 1.2)
+    expect(r.how).toBe('whisper')
+    expect(r.words.map((w) => w.word)).toEqual(['एक', 'नन्हा', 'चूहा'])
+    expect(r.words[2]).toEqual({ word: 'चूहा', startS: 0.6, endS: 1 })
+  })
+  it('spreads the words by length over the speech when Whisper heard a different count', () => {
+    const r = alignWords('aa bbbb', [{ word: 'x', start: 1, end: 4 }], 5)
+    expect(r.how).toBe('estimated')
+    expect(r.words[0]).toEqual({ word: 'aa', startS: 1, endS: 2 })
+    expect(r.words[1]).toEqual({ word: 'bbbb', startS: 2, endS: 4 })
+  })
+  it('still times every word when Whisper heard nothing', () => {
+    const r = alignWords('one two', [], 2)
+    expect(r.how).toBe('estimated')
+    expect(r.words).toHaveLength(2)
+    expect(r.words[1]!.endS).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('captions file', () => {
+  it('shows up to 4 words at a time with exactly the spoken word highlighted', () => {
+    const words = ['a', 'b', 'c', 'd', 'e'].map((w, i) => ({ word: w, startS: i, endS: i + 0.9 }))
+    const ass = buildAss(words, { font: 'Nirmala UI', width: 1080, height: 1920 })
+    const lines = ass.split('\n').filter((l) => l.startsWith('Dialogue:'))
+    expect(lines).toHaveLength(5)
+    expect(lines[0]).toBe('Dialogue: 0,0:00:00.00,0:00:01.00,Cap,,0,0,0,,{\\c&H00FFFF&}a{\\c&HFFFFFF&} b c d')
+    expect(lines[4]).toBe('Dialogue: 0,0:00:04.00,0:00:04.90,Cap,,0,0,0,,{\\c&H00FFFF&}e{\\c&HFFFFFF&}')
+    expect(ass).toContain('Style: Cap,Nirmala UI,')
+  })
+})
+
+describe('config', () => {
+  it('picks the Hindi voice for Hindi and lets env override models', () => {
+    const c = basicConfig({ VOICE_MODEL_EN: 'x/en' })
+    expect(c.voice.hi).toEqual({ model: 'microsoft/mai-voice-2.1', voice: 'hi-IN-Arjun' })
+    expect(c.voice.en.model).toBe('x/en')
+  })
+})
+
+const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version']); return true } catch { return false } })()
+
+describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'video-test-'))
+  const make = (args: string[], out: string) => { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args, join(dir, out)]); return new Uint8Array(readFileSync(join(dir, out))) }
+  const tone = make(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=1.5', '-ar', '44100'], 'tone.mp3')
+  const jpg = make(['-f', 'lavfi', '-i', 'color=c=green:s=576x1024', '-frames:v', '1'], 'img.jpg')
+  const pol: Pollinations = {
+    speech: async () => tone,
+    transcribe: async () => ({ words: [{ word: 'one', start: 0.1, end: 0.5 }, { word: 'two', start: 0.6, end: 1.2 }], seconds: 2 }),
+    image: async () => jpg,
+  }
+  const p = withBasic(makeFakeProviders(), { pollinations: pol })
+
+  it('voices a scene: measured length, words timed inside it, usage for voice and timings', async () => {
+    const v = await p.tts.speak('one two', 'default', 'en')
+    expect(v.durationS).toBeGreaterThan(1.4)
+    expect(v.durationS).toBeLessThan(2)
+    expect(v.words.map((w) => w.word)).toEqual(['one', 'two'])
+    expect(v.usage!.map((u) => u.step)).toEqual(['voice', 'timings'])
+    expect(v.usage![0]!.model).toBe('zyphra/zonos3-mini')
+    expect(v.usd).toBeCloseTo(v.usage!.reduce((a, u) => a + u.costUsd, 0), 10)
+  })
+
+  it('makes a picture and records one image of usage', async () => {
+    const img = await p.images!.generate('a lion', { seed: 1, width: 1080, height: 1920 })
+    expect(img.file.length).toBeGreaterThan(0)
+    expect(img.usage).toHaveLength(1)
+    expect(img.usd).toBe(0.002)
+  })
+
+  it('assembles scenes into a 1080x1920 mp4 as long as the voice clips together', async () => {
+    const v = await p.tts.speak('one two', 'default', 'en')
+    const scenes = [0, 1].map(() => ({ audio: v.audio, durationS: v.durationS!, words: v.words, image: jpg }))
+    const script = { hook: 'h', beats: [], cta: 'c', title: 't', description: '', caption: '', hashtags: [], language: 'en' as const }
+    const out = await p.renderer.render({ script, voice: new Uint8Array(), words: [], clips: [], scenes })
+    expect(out.durationS).toBeGreaterThan(2 * v.durationS! - 0.2)
+    expect(out.durationS).toBeLessThan(2 * v.durationS! + 0.3)
+    expect(out.firstWordAtS).toBe(v.words[0]!.startS)
+    expect(out.thumb.length).toBeGreaterThan(0)
+    const file = join(dir, 'out.mp4')
+    writeFileSync(file, out.file)
+    const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', file]).toString()
+    expect(streams).toContain('h264,1080,1920')
+    expect(streams).toContain('aac')
+  }, 60000)
+
+  it('refuses to render without scenes', async () => {
+    const script = { hook: 'h', beats: [], cta: 'c', title: 't', description: '', caption: '', hashtags: [], language: 'en' as const }
+    await expect(p.renderer.render({ script, voice: new Uint8Array(), words: [], clips: [] })).rejects.toThrow(/scenes/)
+  })
+
+  it.sequential('cleans up', () => { rmSync(dir, { recursive: true, force: true }) })
+})

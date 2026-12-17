@@ -2,33 +2,18 @@
   "name": "shorts-studio",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.26.2",
   "scripts": {
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "gen": "tsx apps/cli/src/main.ts",
-    "dev": "next dev apps/web -p 3100",
-    "build": "next build apps/web",
+    "dev": "turbo run dev --filter=@shorts/web",
+    "build": "turbo run build --filter=@shorts/web",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
     "db:up": "docker compose up -d db",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx packages/db/src/migrate-cli.ts"
+    "db:generate": "pnpm --filter @shorts/db db:generate",
+    "db:migrate": "pnpm --filter @shorts/db db:migrate"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@types/pdfkit": "^0.17.7",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "drizzle-kit": "^0.31.11",
-    "tsx": "^4.19.0",
-    "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
-  },
-  "dependencies": {
-    "drizzle-orm": "^0.45.4",
-    "next": "^15.5.29",
-    "pdfkit": "^0.21.0",
-    "postgres": "^4.3.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zod": "^3.23.8"
+    "tsx": "catalog:",
+    "turbo": "^2.5.0"
   }
 }

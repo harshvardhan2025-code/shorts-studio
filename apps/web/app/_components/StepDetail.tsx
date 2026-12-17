@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { Run } from '../_lib/types'
+import { ResearchView } from './ResearchView'
 
 const chips = (xs: string[]) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{xs.map((x) => <span key={x} className="pill">{x}</span>)}</div>
 const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
@@ -9,6 +10,12 @@ const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
 export function StepDetail({ run, step, accountId }: { run: Run; step: number; accountId: string }) {
   const r = run.result
   const empty = <p className="small mute" style={{ margin: 0 }}>This step has not run yet.</p>
+
+  if (step === 0 && r.research) return (
+    <>
+      <h3>Discover</h3>
+      <ResearchView report={r.research} picked={r.selected.map((x) => x.title)} />
+    </>)
 
   if (step === 0) return (
     <>

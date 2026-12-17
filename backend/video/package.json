@@ -1,0 +1,22 @@
+{
+  "name": "@shorts/video",
+  "description": "Video generation (Basic: pictures + voice + captions; Pro: to research) and its usage. See ARCHITECTURE.md.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shorts/core": "workspace:*",
+    "@shorts/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

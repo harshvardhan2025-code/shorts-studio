@@ -29,6 +29,13 @@
       "when": 1797339317236,
       "tag": "0003_harsh_morlun",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797498270299,
+      "tag": "0004_bright_sleeper",
+      "breakpoints": true
     }
   ]
 }

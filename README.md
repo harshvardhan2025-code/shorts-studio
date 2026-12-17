@@ -1,6 +1,25 @@
 # Shorts Studio
 
-AI pipeline that generates YouTube Shorts for connected channels. pnpm monorepo (Next.js web app, CLI, shared packages, Postgres).
+AI pipeline that generates YouTube Shorts for connected channels. pnpm + Turborepo monorepo (Next.js web app, feature packages, shared packages, Postgres).
+
+## Layout
+
+```
+apps/          things you run
+  web/           Next.js UI + thin API routes             @shorts/web
+backend/       product features, each with ARCHITECTURE.md
+  explore/       topic discovery and scripts              @shorts/explore
+  video/         Basic and Pro video, usage               @shorts/video
+packages/      shared building blocks, no feature logic
+  core/          types, schemas, checks, pricing, paths   @shorts/core
+  db/            schema, migrations, queries, credits     @shorts/db
+  providers/     provider interfaces, fakes, cost meter   @shorts/providers
+  pipeline/      runs the steps in order                  @shorts/pipeline
+  accounts/      YouTube sign-in and tokens               @shorts/accounts
+  report/        PDF channel report                       @shorts/report
+```
+
+Each package has its own `package.json` and `tsconfig.json`. Outside library versions are set once in `pnpm-workspace.yaml` (`catalog:`). To work on one package: `pnpm --filter @shorts/video test`.
 
 ## Run it on another machine
 
@@ -10,7 +29,7 @@ AI pipeline that generates YouTube Shorts for connected channels. pnpm monorepo 
 |---|---|---|
 | Git | any | clone the repo |
 | Node.js | 20+ (developed on 24) | runtime |
-| pnpm | 9+ (`npm i -g pnpm` or `corepack enable`) | package manager |
+| pnpm | 10 (`corepack enable` picks the version in `package.json`) | package manager |
 | Docker Desktop | any | runs Postgres (with pgvector) |
 | ffmpeg | any recent | renders the sample videos; must be on `PATH`, or set `FFMPEG_PATH` |
 
@@ -38,7 +57,8 @@ Key settings:
 | Variable | Where | Notes |
 |---|---|---|
 | `PROVIDERS` | `.env`, `apps/web/.env.local` | `fake` = offline, no API keys, no cost. Leave as `fake` until you add real provider keys |
-| `DATABASE_URL` | `.env` | Defaults to `postgres://shorts:shorts_dev_only@localhost:5433/shorts` (the docker DB). Change it to point at another Postgres |
+| `DATABASE_URL` | `apps/web/.env.local` | Empty means the local docker DB (`postgres://shorts:shorts_dev_only@localhost:5433/shorts`). For a hosted database paste its connection URL |
+| `DATABASE_CA_CERT` | `apps/web/.env.local` | Path to the server's CA certificate (Aiven: `data/aiven-ca.pem`), used to verify a hosted database |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | `apps/web/.env.local` | Only for connecting a YouTube channel. Setup steps in [docs/youtube-integration.md](docs/youtube-integration.md) |
 | `TOKEN_ENC_KEY` | `apps/web/.env.local` | 32 bytes, base64. If empty in dev, one is generated into `data/dev-enc-key`. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 
@@ -53,14 +73,13 @@ pnpm db:migrate   # creates the tables
 
 ```bash
 pnpm dev          # web app at http://localhost:3100
-pnpm gen          # or run the generation pipeline from the CLI
 ```
 
 ### 6. Verify
 
 ```bash
-pnpm typecheck
-pnpm test
+pnpm typecheck    # every package, through Turborepo
+pnpm test         # every package
 ```
 
 DB tests use `DATABASE_URL_TEST` (default `.../shorts_test` on the same server). Create that database first, e.g. `docker exec shorts-db createdb -U shorts shorts_test`.
@@ -79,7 +98,7 @@ These are git-ignored on purpose, so a fresh machine starts clean:
 - **Different port or host:** change the port in the `dev` script in `package.json`, then set `GOOGLE_REDIRECT_URI` to match and register that exact URI in Google Cloud.
 - **Different database:** set `DATABASE_URL` to your Postgres (needs the `pgvector` extension) and run `pnpm db:migrate`.
 - **Real AI providers:** set `PROVIDERS` and the matching keys (`ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `ELEVENLABS_API_KEY`, ...) in `.env`. Spend per short is capped by `MAX_USD_PER_SHORT`.
-- **Production hosting:** Postgres on Fly.io or Railway. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet (sign-in, worker, scheduling).
+- **Production hosting:** the database is Postgres on Aiven (see [docs/database.md](docs/database.md)); web app hosting is not decided. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet (sign-in, worker, scheduling).
 
 ## Troubleshooting
 

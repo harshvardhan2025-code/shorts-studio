@@ -7,7 +7,12 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | Item | SOW ref | Reason deferred | Revisit when |
 |---|---|---|---|
 | Multi-user auth (Supabase, Google sign-in) | Step 5, R-25 | Prototype is single user; no value in proving the pipeline | Before closed beta (M3) |
-| Billing, credits, Razorpay | Step 14, R-20 | No paying users yet; cost caps stay as simple env limits | M5 |
+| Billing, Razorpay (buying credits) | Step 14, R-20 | Usage-based credits are built (1 credit = $1, every paid call charged); only buying them is missing. "Add 5 test credits" stands in | M5 |
+| Pro video (AI video clips per scene) | Video | Basic first, to learn real costs; Pro needs model research (see `backend/video/ARCHITECTURE.md` > Pro) | After Basic is proven live |
+| Credit margin | Video | `CREDIT_MULTIPLIER` exists, default 1 (charged at cost) until real costs are known | With payments |
+| Background music in shorts | Video | Not needed to prove Basic; licensing to check | After Basic |
+| Same character across scenes (reference images) | Video | Cheap model has no reference input; needs a paid model | When paid balance is allowed |
+| Check our cost numbers against Pollinations' usage history | Video | Needs a key with `account:usage`; voice cost is estimated at 25 tokens/s meanwhile | Before real prices |
 | Deploy pipeline, staging/prod, Fly/Vercel, CI promote | Step 2, R-03/R-04 | Local-only prototype | Once pipeline quality/cost is proven |
 | Google OAuth verification, YouTube audit | Step 0, R-01/R-12 | Weeks of lead time; only needed for other creators. Testing mode covers owner | Apply once a domain + privacy policy exist |
 | Meta Business Verification, App Review | Step 0, R-02 | Same; dev mode covers owner's tester account | Same |
@@ -19,7 +24,6 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | RLS policies | Step 3 | Single user, no tenancy | With multi-user auth |
 | Performance-based topic learning | v1.1 | Out of v1 per SOW | After v1 |
 | Web UI polish / prototype port | Step 9 | CLI-first; UI after pipeline proven | After generation is proven |
-| Turborepo, per-package package.json | Step 2 | One root package with path aliases is faster for a prototype; split when builds get slow or we deploy | Task 7 / deploy |
 | pg-boss + Postgres for jobs | Steps 3, 7 | Pipeline runs as in-process async steps with retry; queue only matters for timed publishing | Task 7 (scheduling) |
 | Only 4 of the SOW's 14 tables exist (users, connected_accounts, channel_profiles, past_topics); runs, shorts, assets, checks, publications, metrics, ledger and quota tables | Step 3 | Added with the worker and scheduling, so each table arrives with the code that uses it | Task 7 |
 | Real-provider adapters (Claude, YouTube search, Pexels, TTS, Pollinations, Remotion) | Task 5 | Need your API keys and voice choice (R-07, R-09) | Next |
@@ -41,9 +45,9 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | Row-level security policies | Step 3 | App-level scoping by user id exists; RLS adds defence in depth once real auth exists | With auth |
 | Generated runs and shorts are held in memory (lost on restart); only profiles, accounts and used topics persist | Step 3 | Persisting shorts belongs with the worker and object storage | Task 7 |
 | Niche embedding column exists but is never filled | Step 5 | Needs an embedding provider | Task 5 |
-| Dev Postgres password is a fixed local value; no backups | Deployment | Local Docker only | Before deploy |
-| Sign-in is now our own work, not Supabase's (hosting decision: Postgres on Fly.io/Railway) | Step 5, R-25 | Choose Auth.js, Better Auth or Clerk when auth starts | Before closed beta |
-| Database backups and restore drill (we own them on Fly/Railway) | Deployment | Local Docker only for now | Before any real user data |
+| Local test Postgres password is a fixed value | Deployment | Used only by local Docker | Before deploy |
+| Sign-in is now our own work, not Supabase's (database is Postgres on Aiven) | Step 5, R-25 | Choose Auth.js, Better Auth or Clerk when auth starts | Before closed beta |
+| Database backups and restore drill (check what the Aiven plan keeps) | Deployment | No backup commands of our own yet | Before any real user data |
 
 | Sample video is a placeholder (ffmpeg text-on-gradient, silent audio, no real voice/clips) | Real TTS, stock/AI clips and Remotion rendering need paid provider keys; on hold by user decision | When real providers are connected |
 | Videos stored on local disk (`data/videos`), served without auth; runs are in memory | Prototype; object storage + persisted shorts come with the worker/publishing step | With scheduling/publishing |

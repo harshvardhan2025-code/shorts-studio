@@ -1,27 +1,42 @@
 import type { ZodType } from 'zod'
-import type { Script } from '@shorts/core'
+import type { ResearchReport, Script, UsageItem } from '@shorts/core'
 
 export interface WordTiming { word: string; startS: number; endS: number }
 export interface RawTopic {
   title: string; angle: string; hook: string; sources: string[]
   momentum: number; fit: number; saturation: number; freshness: number
+  /** Set when the provider has already ranked the topics; replaces the score formula. */
+  score?: number
 }
 export interface StockClip { id: string; url: string }
 
+/** Paid providers list what they used (model, units, price). Credits are charged from these. */
+export interface Usage { usage?: UsageItem[] }
+
 export type LLMTask = 'fill' | 'enrich' | 'script' | 'policy'
 export interface LLM {
-  json<T>(o: { task: LLMTask; system: string; prompt: string; schema: ZodType<T>; model: 'fast' | 'smart'; attempt?: number }): Promise<{ data: T; usd: number }>
+  json<T>(o: { task: LLMTask; system: string; prompt: string; schema: ZodType<T>; model: 'fast' | 'smart'; attempt?: number }): Promise<{ data: T; usd: number } & Usage>
 }
-export interface TTS { speak(text: string, voiceId: string, lang: 'en' | 'hi'): Promise<{ audio: Uint8Array; words: WordTiming[]; usd: number }> }
+export interface TTS {
+  /** `durationS` is the clip's real length when known; words are timed inside the clip. */
+  speak(text: string, voiceId: string, lang: 'en' | 'hi'): Promise<{ audio: Uint8Array; words: WordTiming[]; usd: number; durationS?: number } & Usage>
+}
 export interface StockVideo { search(q: string, o: { orientation: 'portrait'; minSec: number }): Promise<StockClip[]> }
-export interface VideoGen { generate(prompt: string, o: { model: string; seconds: number; aspect: '9:16' }): Promise<{ file: Uint8Array; usd: number }> }
+export interface VideoGen { generate(prompt: string, o: { model: string; seconds: number; aspect: '9:16' }): Promise<{ file: Uint8Array; usd: number } & Usage> }
+/** One still image per scene (Basic video). */
+export interface ImageGen { generate(prompt: string, o: { seed: number; width: number; height: number }): Promise<{ file: Uint8Array; usd: number } & Usage> }
 /** Trend discovery: YouTube search/stats + trend data + web search behind one call. */
-export interface Research { discover(keywords: string[], niche: string, count?: number): Promise<{ topics: RawTopic[]; usd: number }> }
+export interface Research { discover(keywords: string[], niche: string, count?: number): Promise<{ topics: RawTopic[]; usd: number; report?: ResearchReport } & Usage> }
+
+/** One scene of a Basic short: its voice clip (timings inside the clip) and its picture. */
+export interface SceneMedia { audio: Uint8Array; durationS: number; words: WordTiming[]; image: Uint8Array }
 export interface Renderer {
-  render(i: { script: Script; voice: Uint8Array; words: WordTiming[]; clips: Uint8Array[] }): Promise<{ file: Uint8Array; thumb: Uint8Array; durationS: number; firstWordAtS: number; usd: number }>
+  render(i: { script: Script; voice: Uint8Array; words: WordTiming[]; clips: Uint8Array[]; scenes?: SceneMedia[] }): Promise<{ file: Uint8Array; thumb: Uint8Array; durationS: number; firstWordAtS: number; usd: number } & Usage>
 }
 export interface Storage { put(key: string, body: Uint8Array): Promise<void> }
 
 export interface Providers {
   llm: LLM; tts: TTS; stock: StockVideo; videoGen: VideoGen; research: Research; renderer: Renderer; storage: Storage
+  /** Set when shorts use one generated image per scene (Basic). */
+  images?: ImageGen
 }

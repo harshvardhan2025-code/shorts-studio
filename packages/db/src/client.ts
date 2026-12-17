@@ -1,17 +1,34 @@
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import postgres from 'postgres'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { fromRoot } from '@shorts/core/paths'
 import * as schema from './schema'
 
 export type Db = ReturnType<typeof makeDb>['db']
 export const DEFAULT_URL = 'postgres://shorts:shorts_dev_only@localhost:5433/shorts'
-// Resolved from the working directory (the repo root for dev, tests and the CLI). A static new URL(..., import.meta.url)
-// would make Next's bundler try to treat the folder as a module.
-const MIGRATIONS = process.env.MIGRATIONS_DIR ?? resolve(process.cwd(), 'packages/db/migrations')
+// Resolved from the repo root, whichever package is running. A static new URL(..., import.meta.url) would make Next's
+// bundler try to treat the folder as a module.
+const MIGRATIONS = process.env.MIGRATIONS_DIR ?? fromRoot('packages/db/migrations')
 
-export function makeDb(url = process.env.DATABASE_URL ?? DEFAULT_URL) {
-  const sql = postgres(url, { max: 5, onnotice: () => {} })
+/**
+ * A hosted database such as Aiven signs its certificate with its own CA. With DATABASE_CA_CERT set to that file, the
+ * server is verified; `?sslmode=require` alone only encrypts. Local databases are left as they are.
+ */
+export function connectionOptions(url: string, caPath = process.env.DATABASE_CA_CERT): postgres.Options<{}> {
+  const base = { max: 5, onnotice: () => {} }
+  if (!caPath || ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) return base
+  let ca: string
+  try {
+    ca = readFileSync(fromRoot(caPath), 'utf8')
+  } catch {
+    throw new Error(`DATABASE_CA_CERT: cannot read ${fromRoot(caPath)}`)
+  }
+  return { ...base, ssl: { ca, rejectUnauthorized: true } }
+}
+
+export function makeDb(url = process.env.DATABASE_URL || DEFAULT_URL) {
+  const sql = postgres(url, connectionOptions(url))
   return { db: drizzle(sql, { schema }), sql }
 }
 

@@ -1,0 +1,46 @@
+/**
+ * What each paid model costs, and the usage record every paid call returns.
+ * 1 credit = $1. Prices are list prices in USD per unit; each usage record keeps the price it was charged at,
+ * so history stays right when prices change here.
+ */
+export type UsageStep = 'discover' | 'script' | 'policy' | 'voice' | 'timings' | 'image' | 'render'
+export type UsageUnit = 'audio_tokens' | 'images' | 'audio_seconds' | 'input_tokens' | 'output_tokens'
+
+export interface UsageItem {
+  id: string
+  step: UsageStep
+  provider: string
+  model: string
+  units: number
+  unit: UsageUnit
+  unitPriceUsd: number
+  costUsd: number
+}
+
+// Gemini: intro list price through 31 Dec 2026 ($0.75 / $3.75 per 1M tokens; thought tokens bill as output).
+// Fallback models are priced the same until we know better (an upper bound for the lite ones).
+const GEMINI = { input_tokens: 0.75 / 1e6, output_tokens: 3.75 / 1e6 }
+
+/** Pollinations prices: checked 17 Dec 2026 against gen.pollinations.ai/audio/models and /image/models (1 pollen = $1). */
+export const PRICES: Record<string, Partial<Record<UsageUnit, number>>> = {
+  'zyphra/zonos3-mini': { audio_tokens: 0.000005 },
+  'microsoft/mai-voice-2.1-flash': { audio_tokens: 0.00001125 },
+  'microsoft/mai-voice-2.1': { audio_tokens: 0.0000165 },
+  'openai/tts-1': { audio_tokens: 0.000015 },
+  'openai/whisper-large-v3': { audio_seconds: 0.0000453 },
+  'black-forest-labs/flux.1-schnell': { images: 0.002 },
+  'z-image-turbo': { images: 0.004 },
+  'gemini-3.8-flash': GEMINI,
+  'gemini-3.6-flash': GEMINI,
+  'gemini-3.5-flash': GEMINI,
+  'gemini-3.5-flash-lite': GEMINI,
+  'gemini-3.1-flash-lite': GEMINI,
+}
+
+export function usageItem(step: UsageStep, provider: string, model: string, unit: UsageUnit, units: number): UsageItem {
+  const unitPriceUsd = PRICES[model]?.[unit] ?? 0
+  return { id: crypto.randomUUID(), step, provider, model, units, unit, unitPriceUsd, costUsd: units * unitPriceUsd }
+}
+
+export const toMicros = (usd: number): number => Math.round(usd * 1e6)
+export const sumUsd = (items: UsageItem[]): number => items.reduce((a, u) => a + u.costUsd, 0)

@@ -1,0 +1,20 @@
+{
+  "language": "hi",
+  "scenes": [
+    {
+      "scene": 1,
+      "text": "जंगल का राजा शेर, गहरी नींद में सो रहा था।",
+      "imagePrompt": "a majestic lion sleeping under a huge banyan tree in a lush jungle at morning, warm storybook illustration, soft cinematic light, rich colours, vertical 9:16 composition, no text"
+    },
+    {
+      "scene": 2,
+      "text": "तभी एक नन्हा चूहा, उसकी पीठ पर दौड़ने लगा।",
+      "imagePrompt": "a tiny brown mouse running playfully across the back of a sleeping lion in the jungle, warm storybook illustration, soft cinematic light, rich colours, vertical 9:16 composition, no text"
+    },
+    {
+      "scene": 3,
+      "text": "शेर की आँख खुली, और चूहा डर से काँप गया!",
+      "imagePrompt": "a lion opening its eyes and looking at a tiny frightened mouse trembling in front of it, jungle, warm storybook illustration, soft cinematic light, rich colours, vertical 9:16 composition, no text"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getRunRow, sharedDb } from '@shorts/db'
 import { ownedAccount } from '@/lib/accounts'
-import { getRun } from '@/lib/store'
+import { INTERRUPTED, getRun } from '@/lib/store'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +20,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const row = account && (await getRunRow(sharedDb(), account.id, id))
   if (!account || !row) return NextResponse.json({ error: 'not found' }, { status: 404 })
   return NextResponse.json({
-    id: row.id, accountId: account.id, sample: row.sample, status: row.status, stage: row.status === 'done' ? 'Done' : 'Failed', error: row.error ?? undefined,
+    id: row.id, accountId: account.id, sample: row.sample, status: row.status === 'running' ? 'failed' : row.status, stage: row.status === 'done' ? 'Done' : 'Failed',
+    error: row.status === 'running' ? INTERRUPTED : row.error ?? undefined,
     startedAt: row.startedAt.toISOString(), finishedAt: row.finishedAt.toISOString(), profile: row.profile, result: row.result,
   })
 }
