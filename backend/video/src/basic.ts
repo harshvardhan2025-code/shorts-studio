@@ -57,6 +57,9 @@ export function basicImages(pol: Pollinations, cfg: BasicConfig): ImageGen {
  * Each scene's picture stays on screen exactly as long as its voice clip, with a slow zoom (in, out, in...).
  * Scenes are joined and the captions burned in. Output: H.264 + AAC, 1080x1920, 30 fps, plus a thumbnail.
  */
+/** A container sees every core of its host, and x264 keeps a set of frame buffers per thread, so cap it. */
+const THREADS = process.env.FFMPEG_THREADS || '4'
+
 export function basicRenderer(cfg: BasicConfig): Renderer {
   const { width: W, height: H, fps } = cfg
   return {
@@ -74,14 +77,14 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
           const z = i % 2 === 0 ? `1+0.12*on/${n}` : `1.12-0.12*on/${n}`
           await ffmpeg(['-loop', '1', '-i', `image${i}.jpg`, '-i', `voice${i}.wav`,
             '-vf', `scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${fps},format=yuv420p`,
-            '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`], dir)
+            '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`], dir)
           offset += s.durationS
         }
         await writeFile(join(dir, 'captions.ass'), buildAss(words, { font: cfg.font, width: W, height: H }), 'utf8')
         const inputs = scenes.flatMap((_, i) => ['-i', `scene${i}.mkv`])
         const pads = scenes.map((_, i) => `[${i}:v][${i}:a]`).join('')
         await ffmpeg([...inputs, '-filter_complex', `${pads}concat=n=${scenes.length}:v=1:a=1[v][a];[v]ass=captions.ass[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]`,
-          '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '160k',
+          '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-threads', THREADS, '-c:a', 'aac', '-b:a', '160k',
           '-movflags', '+faststart', 'final.mp4'], dir)
         await ffmpeg(['-ss', '1', '-i', 'final.mp4', '-frames:v', '1', '-q:v', '3', 'thumb.jpg'], dir)
         return {

@@ -24,7 +24,7 @@ function run(args: string[]): Promise<void> {
     let err = ''
     p.stderr.on('data', (d) => { err += d })
     p.on('error', () => rej(new Error('ffmpeg not found. Install it or set FFMPEG_PATH.')))
-    p.on('close', (c) => (c === 0 ? res() : rej(new Error(`ffmpeg failed: ${err.slice(-300)}`))))
+    p.on('close', (c, sig) => (c === 0 ? res() : rej(new Error(`ffmpeg ${c === null ? `was killed (${sig ?? 'no signal'}), probably out of memory` : `failed (code ${c})`}: ${err.slice(-300)}`.trim()))))
   })
 }
 

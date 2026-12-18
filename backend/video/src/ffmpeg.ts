@@ -10,7 +10,8 @@ function exec(bin: string, args: string[], cwd?: string): Promise<string> {
     p.stdout.on('data', (d) => { out += d })
     p.stderr.on('data', (d) => { err += d })
     p.on('error', () => rej(new Error(`${bin} not found. Install ffmpeg or set FFMPEG_PATH / FFPROBE_PATH.`)))
-    p.on('close', (c) => (c === 0 ? res(out) : rej(new Error(`${bin} failed: ${err.slice(-400)}`))))
+    // No exit code means the system killed it, which on a small server almost always means out of memory.
+    p.on('close', (c, sig) => (c === 0 ? res(out) : rej(new Error(`${bin} ${c === null ? `was killed (${sig ?? 'no signal'}), probably out of memory` : `failed (code ${c})`}: ${err.slice(-400)}`.trim()))))
   })
 }
 
