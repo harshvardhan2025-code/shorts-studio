@@ -1,7 +1,8 @@
 import './globals.css'
 import { Sora } from 'next/font/google'
 import type { ReactNode } from 'react'
-import { creditBalance, listAccounts, sharedDb, unreadCount } from '@shorts/db'
+import { creditBalance, sharedDb, unreadCount } from '@shorts/db'
+import { accountsOf } from '@/lib/accounts'
 import { findUser } from '@/lib/session'
 import { TopBar } from './_components/TopBar'
 
@@ -14,7 +15,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const user = await findUser().catch(() => undefined)
   const db = user ? sharedDb() : null
   const [accounts, micros, unread] = user && db
-    ? await Promise.all([listAccounts(db, user.id), creditBalance(db, user.id), unreadCount(db, user.id)])
+    ? await Promise.all([accountsOf(user.id), creditBalance(db, user.id), unreadCount(db, user.id)])
     : [[], 0, 0]
   // Placeholder content only when no AI key (Pollinations or Gemini) is connected.
   const sample = process.env.PROVIDERS !== 'real' && !process.env.GEMINI_API_KEY && !process.env.POLLINATIONS_API_KEY

@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import { creditBalance, listAccounts, listUserPosts, sharedDb } from '@shorts/db'
-import { currentUser } from '@/lib/accounts'
+import { creditBalance, listUserPosts, sharedDb } from '@shorts/db'
+import { accountsOf, currentUser } from '@/lib/accounts'
 import { platformName } from '../_lib/types'
 import { AccountDanger, NotifyToggles } from './SettingsForms'
 
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default async function Settings() {
   const user = await currentUser()
   const db = sharedDb()
-  const [accounts, micros, posts] = await Promise.all([listAccounts(db, user.id), creditBalance(db, user.id), listUserPosts(db, user.id)])
+  const [accounts, micros, posts] = await Promise.all([accountsOf(user.id), creditBalance(db, user.id), listUserPosts(db, user.id)])
   const waiting = posts.filter((p) => p.status === 'queued').length
   return (
     <main className="wrap">

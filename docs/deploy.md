@@ -34,3 +34,7 @@ One service runs the whole app: the Next.js server (pages, API routes and the pu
 - **A deploy interrupts a run in progress.** The run shows as stopped; what was saved stays. Deploy when nothing is running. A scheduled post is uploaded 10 minutes before its time, so a short restart does not miss it.
 - **Migrations** run when the server starts, against Aiven.
 - **Google testing mode** still applies: only test users can sign in, links expire every 7 days, and uploads may stay private until the app is audited (see [DEFERRED.md](DEFERRED.md)).
+
+## Speed
+
+Every database query costs one network round trip, and a screen makes a few in a row. **Put the Railway service in the region closest to the Aiven service** (Service > Settings > Deploy > Regions); a service on another continent makes every click 2 to 5 times slower. Set `DB_DEBUG=1` to print each query and see how many a screen makes.

@@ -5,7 +5,7 @@ import { fromRoot } from '@shorts/core/paths'
 import type { AccountStore, StoredAccount } from '@shorts/accounts'
 import { newKey, type ChannelInfo, type YtConfig } from '@shorts/accounts'
 import {
-  deleteAccount, disconnectAccount, getOwnedAccount, setAccountStatus, sharedDb, updateAccountInfo,
+  deleteAccount, disconnectAccount, getOwnedAccount, listAccounts, setAccountStatus, sharedDb, updateAccountInfo,
   updateTokens, upsertAccount, type Account, type AccountWithProfile,
 } from '@shorts/db'
 import type { AccountView } from '@/app/_lib/types'
@@ -64,6 +64,9 @@ export const dbStore: AccountStore = {
 }
 
 export const deps = (cfg: YtConfig) => ({ cfg, store: dbStore, key: encKey() })
+
+/** The user's channels, asked once per page render (the layout and the page both need them). */
+export const accountsOf = cache((uid: string) => listAccounts(sharedDb(), uid))
 
 /** The account, only if it belongs to the current user. Routes use this for every `[id]`. */
 export const ownedAccount = cache(async (id: string) => {

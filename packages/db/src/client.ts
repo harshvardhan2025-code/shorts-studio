@@ -16,7 +16,8 @@ const MIGRATIONS = process.env.MIGRATIONS_DIR ?? fromRoot('packages/db/migration
  * files, the variable may hold the certificate text itself.
  */
 export function connectionOptions(url: string, caPath = process.env.DATABASE_CA_CERT): postgres.Options<{}> {
-  const base = { max: 5, onnotice: () => {} }
+  // DB_DEBUG=1 prints every query, to see how many a screen makes.
+  const base = { max: 5, onnotice: () => {}, ...(process.env.DB_DEBUG ? { debug: (_c: number, q: string) => console.log('SQL', q.replace(/\s+/g, ' ').slice(0, 100)) } : {}) }
   if (!caPath) return base
   let ca: string
   try {

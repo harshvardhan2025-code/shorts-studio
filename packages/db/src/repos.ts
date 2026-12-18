@@ -207,10 +207,13 @@ const holds = (p: Post) => p.status !== 'failed' && p.status !== 'deleted_on_pla
  * attention = the short itself did not become ready.
  */
 export async function listShorts(db: Db, accountId: string, opts: { filter?: ShortFilter; runId?: string } = {}): Promise<ShortWithPost[]> {
-  const rows = await db.select().from(generatedShorts)
-    .where(opts.runId ? and(eq(generatedShorts.connectedAccountId, accountId), eq(generatedShorts.runId, opts.runId)) : eq(generatedShorts.connectedAccountId, accountId))
-    .orderBy(sql`${generatedShorts.createdAt} desc, ${generatedShorts.topicTitle}`)
-  const posts = await listPosts(db, accountId)
+  // Both queries at once: each round trip to the database costs about 100 ms.
+  const [rows, posts] = await Promise.all([
+    db.select().from(generatedShorts)
+      .where(opts.runId ? and(eq(generatedShorts.connectedAccountId, accountId), eq(generatedShorts.runId, opts.runId)) : eq(generatedShorts.connectedAccountId, accountId))
+      .orderBy(sql`${generatedShorts.createdAt} desc, ${generatedShorts.topicTitle}`),
+    listPosts(db, accountId),
+  ])
   const byShort = new Map<string, Post>()
   for (const p of posts) if (p.generatedShortId && holds(p)) byShort.set(p.generatedShortId, p)
   const all = rows.map((s) => ({ ...s, post: byShort.get(s.id) ?? null }))

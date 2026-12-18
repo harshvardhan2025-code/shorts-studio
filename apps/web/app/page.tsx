@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { BASIC_SHORT_CREDITS } from '@shorts/core'
-import { creditBalance, listAccounts, sharedDb } from '@shorts/db'
-import { currentUser, redirectUri, toView, youtubeConfig } from '@/lib/accounts'
+import { creditBalance, sharedDb } from '@shorts/db'
+import { accountsOf, currentUser, redirectUri, toView, youtubeConfig } from '@/lib/accounts'
 import { Avatar } from './_components/Avatar'
 import { Flash } from './_components/Flash'
 import { GiftDialog } from './_components/GiftDialog'
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function Home({ searchParams }: { searchParams: Promise<{ yt_error?: string; gift?: string }> }) {
   const { yt_error, gift } = await searchParams
   const user = await currentUser()
-  const accounts = (await listAccounts(sharedDb(), user.id)).map(toView)
+  const accounts = (await accountsOf(user.id)).map(toView)
   const configured = !!youtubeConfig()
   const gifted = accounts.find((a) => a.id === gift)
   const balance = gifted ? (await creditBalance(sharedDb(), user.id)) / 1e6 : 0

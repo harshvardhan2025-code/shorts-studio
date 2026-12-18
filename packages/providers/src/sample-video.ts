@@ -28,9 +28,9 @@ function run(args: string[]): Promise<void> {
   })
 }
 
-export async function ffmpegAvailable(): Promise<boolean> {
-  try { await run(['-version']); return true } catch { return false }
-}
+// Asked on every page view, so the check (it starts the program) runs once per server start.
+let ffmpegFound: Promise<boolean> | undefined
+export const ffmpegAvailable = (): Promise<boolean> => (ffmpegFound ??= run(['-version']).then(() => true, () => false))
 
 const wrap = (s: string, w = 20) => {
   const lines: string[] = []; let cur = ''

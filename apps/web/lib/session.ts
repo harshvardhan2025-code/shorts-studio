@@ -18,9 +18,23 @@ export async function sessionToken(): Promise<string | undefined> {
 export const findUser = cache(async (): Promise<User | undefined> => {
   const token = await sessionToken()
   if (!token) return undefined
+  const hit = recent.get(token)
+  if (hit && hit.until > Date.now()) return hit.user
   await dbReady()
-  return sessionUser(sharedDb(), token)
+  const user = await sessionUser(sharedDb(), token)
+  if (recent.size > 500) recent.clear()
+  if (user) recent.set(token, { user, until: Date.now() + REMEMBER_MS })
+  return user
 })
+
+/**
+ * A session found in the last few seconds is trusted without asking the database again, which takes one round trip
+ * (about 100 ms) off every click. Signing out forgets it at once; a session ended elsewhere stops working within
+ * these seconds.
+ */
+const REMEMBER_MS = 15_000
+const recent = new Map<string, { user: User; until: number }>()
+export const forgetSession = (token: string) => void recent.delete(token)
 
 /** The signed-in user. Anyone else is sent to the landing page. */
 export async function currentUser(): Promise<User> {
