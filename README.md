@@ -16,7 +16,6 @@ packages/      shared building blocks, no feature logic
   providers/     provider interfaces, fakes, cost meter   @shorts/providers
   pipeline/      runs the steps in order                  @shorts/pipeline
   accounts/      YouTube sign-in and tokens               @shorts/accounts
-  report/        PDF channel report                       @shorts/report
 ```
 
 Each package has its own `package.json` and `tsconfig.json`. Outside library versions are set once in `pnpm-workspace.yaml` (`catalog:`). To work on one package: `pnpm --filter @shorts/video test`.
@@ -56,7 +55,7 @@ Key settings:
 
 | Variable | Where | Notes |
 |---|---|---|
-| `PROVIDERS` | `.env`, `apps/web/.env.local` | `fake` = offline, no API keys, no cost. Leave as `fake` until you add real provider keys |
+| `POLLINATIONS_API_KEY` | `apps/web/.env.local` | Real topics, scripts, voice, pictures and captions. Without it (and without `GEMINI_API_KEY`) runs are free placeholder "sample" runs, offline |
 | `DATABASE_URL` | `apps/web/.env.local` | Required. The Aiven Service URI |
 | `DATABASE_CA_CERT` | `apps/web/.env.local` | Path to the Aiven CA certificate (`data/aiven-ca.pem`), used to verify the server |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | `apps/web/.env.local` | Only for connecting a YouTube channel. Setup steps in [docs/youtube-integration.md](docs/youtube-integration.md) |
@@ -96,7 +95,7 @@ These are git-ignored on purpose, so a fresh machine starts clean:
 
 - **Different port or host:** change the port in the `dev` script in `package.json`, then set `GOOGLE_REDIRECT_URI` to match and register that exact URI in Google Cloud.
 - **Different database:** set `DATABASE_URL` to another Aiven (or any Postgres with the `pgvector` extension) and run `pnpm db:migrate`.
-- **Real AI providers:** set `PROVIDERS` and the matching keys (`ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `ELEVENLABS_API_KEY`, ...) in `.env`. Spend per short is capped by `MAX_USD_PER_SHORT`.
+- **Real AI services:** set `POLLINATIONS_API_KEY` in `apps/web/.env.local`; that switches runs from placeholders to real topics, scripts, voice and pictures. Spend per short is capped by `MAX_USD_PER_SHORT` and per channel per day by `MAX_USD_PER_DAY`.
 - **Production hosting:** the database is Postgres on Aiven (see [docs/database.md](docs/database.md)); web app hosting is not decided. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet. Sign-in is with Google and uses the same OAuth client and redirect URI as channel linking. Scheduled shorts are uploaded by the running web server, so keep it on (`SCHEDULER=off` stops a machine from publishing).
 
 ## Troubleshooting

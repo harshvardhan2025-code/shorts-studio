@@ -2,7 +2,7 @@
 
 Priority order. Instagram linking and the Google-verification work stay behind these. `DEFERRED.md` records what was postponed and why; this file is what to do next.
 
-Status of what already works (so these items start from a known place): YouTube link, channel info and PDF report, per-account profiles in Postgres, sample pipeline (Discover, Generate, Checks) with placeholder videos, saved shorts and run history, scheduling by uploading to YouTube as private with a publish time, status sync (Scheduled, Published, Deleted on YouTube).
+Status of what already works (so these items start from a known place): YouTube link and channel info, per-account profiles in Postgres, sample pipeline (Discover, Generate, Checks) with placeholder videos, saved shorts and run history, scheduling by uploading to YouTube as private with a publish time, status sync (Scheduled, Published, Deleted on YouTube).
 
 ## 1. Backup and restore commands
 - **Why:** we own the backups now that Postgres is on Aiven (see `database.md`). Do this before putting real data anywhere.
@@ -25,7 +25,7 @@ Done together, because they share the provider keys and the worker.
 - **Worker (first):** runs currently live in web-server memory, so a restart loses a run that is in progress. Real generation takes minutes per short and costs money. Add a job queue (pg-boss on the same Postgres) with retries and resume, and move run execution out of the request process. Keep the existing one-run-per-account rule and the daily spend cap (`MAX_USD_PER_DAY`).
 - **Discovery:** built, see [Explore](../backend/explore/ARCHITECTURE.md). Still to do: add `GEMINI_API_KEY` and verify it live. YouTube allows 100 searches a day per project; a run uses up to 5.
 - **Video generation:** Basic is built (Hindi/English voice per scene, one picture per scene, captions, synced; paid from usage-based credits with a Usage page): see [video architecture](../backend/video/ARCHITECTURE.md). Still to do: watch a few live shorts and tune; research and build Pro (AI video clips).
-- **Done when:** a run with `PROVIDERS=real` produces real shorts for the Hindi animal profile, stays under the per-short and daily caps, and survives a server restart mid-run.
+- **Done when:** a run with `POLLINATIONS_API_KEY` set produces real shorts for the Hindi animal profile, stays under the per-short and daily caps, and survives a server restart mid-run.
 
 ## 5. Google verification (only when other people will connect)
 - **Why:** the app is in Testing mode: at most 100 listed test users, and logins expire after 7 days (weekly reconnect). Uploads from unaudited projects may be forced private (SOW R-01, R-12). Your first scheduled upload reported public on YouTube, so check whether this applies to you before spending effort here.

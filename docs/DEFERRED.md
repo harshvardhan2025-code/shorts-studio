@@ -36,8 +36,6 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | YouTube Testing mode: link expires every 7 days; unaudited uploads are forced private | R-01, R-12 | Avoids verification/audit wait; reconnect flow handles expiry | Before other creators use it |
 | Instagram (marked "Coming soon" in the app) | Task 6 | YouTube first. Each platform is a separate account with its own profile, so one channel cannot yet post to both, and there is no per-platform switch on a short | When Instagram publishing starts |
 | Niche/audience/tone autofill from the channel needs the real LLM | Step 5 (profile.fill) | Fake LLM would invent values, so only name and language are filled until the Anthropic adapter exists | Task 5 (real providers) |
-| PDF report: Devanagari text only renders if a system font is found (Nirmala on Windows, Noto on Linux); otherwise non-Latin characters print as "?" | R-21 | Avoids bundling a ~500 KB font for the prototype | Before deploy: bundle Noto Sans/Devanagari in the repo |
-| PDF report samples the latest 50 videos, views are lifetime totals, no per-day or retention data | - | Analytics API needs another sensitive scope (yt-analytics.readonly) | Feedback loop (v1.1) |
 | Profile fields (niche/audience/tone) no longer have defaults; Run needs name + niche | Step 5 | Only real channel data may fill a field | - |
 | Request-access form for test users | docs/youtube-integration.md, option 3 | Closed beta can be handled by hand; Google has no API to add test users | Before closed beta (M3) |
 | Branding page, privacy/terms pages, landing page, verification application | R-01, R-23 | Needs a domain; weeks of lead time | Start in parallel with next build steps |

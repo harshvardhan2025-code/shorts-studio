@@ -85,52 +85,11 @@ export async function fetchRecentUploadTitles(accessToken: string, max = 10, f: 
   return (pj.items ?? []).map((i: any) => String(i.snippet?.title ?? '')).filter((t: string) => t && t !== 'Private video' && t !== 'Deleted video')
 }
 
-export interface VideoStat {
-  id: string; title: string; publishedAt: string; durationS: number
-  views: number; likes: number; comments: number; tags: string[]; privacy: string
-}
-
 /** ISO 8601 duration (PT1H2M3S) to seconds. */
 export function parseDuration(iso: string): number {
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso ?? '')
   if (!m) return 0
   return (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + +(m[4] ?? 0)
-}
-
-/** The channel's latest uploads with stats. ~1 unit per 50 videos for ids plus 1 per 50 for details. */
-export async function fetchChannelVideos(accessToken: string, max = 50, f: Fetch = fetch): Promise<VideoStat[]> {
-  const auth = { authorization: `Bearer ${accessToken}` }
-  const ch = await f('https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true', { headers: auth })
-  if (ch.status === 401) throw new ReconnectNeeded('YouTube rejected the access token')
-  const cj = (await ch.json().catch(() => ({}))) as Record<string, any>
-  const uploads = cj.items?.[0]?.contentDetails?.relatedPlaylists?.uploads
-  if (!ch.ok || !uploads) return []
-
-  const ids: string[] = []
-  let page = ''
-  while (ids.length < max) {
-    const r = await f(`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=${uploads}${page}`, { headers: auth })
-    const j = (await r.json().catch(() => ({}))) as Record<string, any>
-    if (!r.ok) break
-    for (const i of j.items ?? []) if (i.contentDetails?.videoId) ids.push(i.contentDetails.videoId)
-    if (!j.nextPageToken) break
-    page = `&pageToken=${j.nextPageToken}`
-  }
-  const out: VideoStat[] = []
-  for (let i = 0; i < Math.min(ids.length, max); i += 50) {
-    const batch = ids.slice(i, Math.min(i + 50, max)).join(',')
-    const r = await f(`https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics,status&id=${batch}`, { headers: auth })
-    const j = (await r.json().catch(() => ({}))) as Record<string, any>
-    if (!r.ok) break
-    for (const v of j.items ?? []) {
-      out.push({
-        id: v.id, title: v.snippet?.title ?? '', publishedAt: v.snippet?.publishedAt ?? '', durationS: parseDuration(v.contentDetails?.duration),
-        views: Number(v.statistics?.viewCount ?? 0), likes: Number(v.statistics?.likeCount ?? 0), comments: Number(v.statistics?.commentCount ?? 0),
-        tags: v.snippet?.tags ?? [], privacy: v.status?.privacyStatus ?? 'public',
-      })
-    }
-  }
-  return out
 }
 
 export interface UploadInput {

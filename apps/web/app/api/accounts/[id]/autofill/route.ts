@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { ReconnectNeeded, fetchRecentUploadTitles, getYoutubeAccessToken } from '@shorts/accounts'
 import { applyAutofill, sharedDb } from '@shorts/db'
-import { makeProviders } from '@shorts/providers'
 import { suggestProfile } from '@shorts/pipeline'
 import { deps, ownedAccount, youtubeConfig } from '@/lib/accounts'
 
@@ -17,9 +16,8 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string }>
     const token = await getYoutubeAccessToken(deps(cfg), account.id)
     const recentTitles = await fetchRecentUploadTitles(token)
     const info = account.info as { description?: string }
-    // Only call an LLM when real providers are on; the fake LLM would invent values.
-    const llm = process.env.PROVIDERS === 'real' ? makeProviders('real').llm : undefined
-    const s = await suggestProfile({ title: account.title, description: info.description, recentTitles }, llm)
+    // No LLM yet (the placeholder one would invent values), so only the name and language are filled.
+    const s = await suggestProfile({ title: account.title, description: info.description, recentTitles })
     const profile = await applyAutofill(sharedDb(), account.id, { name: s.name, niche: s.niche, audience: s.audience, tone: s.tone, language: s.language })
     return NextResponse.json({ profile: { ...profile, embedding: undefined }, note: s.note })
   } catch (e) {

@@ -7,7 +7,6 @@ import { shortRow } from './shorts'
 import { activeRun, startRun, type RunRecord } from './store'
 import { basicEstimateUsd, basicWrapper, creditMultiplier, exploreEstimateUsd } from './video'
 
-export const REAL = () => process.env.PROVIDERS === 'real'
 /** Most real money one account's runs may spend per day (sample runs cost nothing real, so they are not capped). */
 const DAILY_CAP_USD = () => Number(process.env.MAX_USD_PER_DAY ?? 10)
 
@@ -23,11 +22,6 @@ export async function beginRun(uid: string, account: AccountWithProfile, count?:
   if (activeRun(account.id)) return { status: 409, error: 'A run is already in progress for this channel.' }
 
   const db = sharedDb()
-  if (REAL()) {
-    const start = new Date(); start.setHours(0, 0, 0, 0)
-    const spent = await spentSince(db, account.id, start)
-    if (spent >= DAILY_CAP_USD()) return { status: 429, error: 'Today’s limit for this channel is reached. Try again tomorrow.' }
-  }
 
   // Explore (real topics and scripts) is on when a Pollinations or Gemini key is set; otherwise the run stays a sample.
   await purgeOldResearch(db)
@@ -35,6 +29,13 @@ export async function beginRun(uid: string, account: AccountWithProfile, count?:
   const wrap = exploreWrapper(account, done)
   // Basic video (voice, pictures, captions) on top of Explore's scripts, when Pollinations is set up.
   const media = await basicWrapper(!!wrap)
+
+  // Runs that use real services cost real money, so they are capped per channel per day.
+  if (wrap || media) {
+    const start = new Date(); start.setHours(0, 0, 0, 0)
+    const spent = await spentSince(db, account.id, start)
+    if (spent >= DAILY_CAP_USD()) return { status: 429, error: 'Today’s limit for this channel is reached. Try again tomorrow.' }
+  }
 
   // Paid calls are charged as they happen; the balance must cover a rough estimate before anything starts.
   const n = count ?? p.shortsPerRun
@@ -69,7 +70,7 @@ export async function beginRun(uid: string, account: AccountWithProfile, count?:
     await saveRunShorts(db, account.id, run.id, run.sample, fresh.map((s) => shortRow(s, s.videoKey ? `${run.id}-${s.videoKey}` : undefined)))
     for (const s of fresh) kept.add(s.id)
     // Remember what we made so the next run does not repeat it. Sample topics are never saved.
-    if (REAL() || wrap) await recordTopics(db, p.id, fresh.map((s) => ({ title: s.topic.title, fingerprint: s.topic.fingerprint })))
+    if (wrap) await recordTopics(db, p.id, fresh.map((s) => ({ title: s.topic.title, fingerprint: s.topic.fingerprint })))
   }
   const saveProgress = (run: RunRecord) => saveRun(db, {
     id: run.id, accountId: account.id, sample: run.sample, status: run.status, error: run.error,
@@ -92,7 +93,7 @@ export async function beginRun(uid: string, account: AccountWithProfile, count?:
     wrap, media,
     accountId: account.id, n,
     profile: { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
-    recent: REAL() || wrap ? await recentFingerprints(db, p.id) : [],
+    recent: wrap ? await recentFingerprints(db, p.id) : [],
     onCheckpoint: async (run) => { await keep(run); await saveProgress(run); await charge(run) },
     onDone: async () => { await keep(rec, true) },
     onFinish: async (run) => { await saveProgress(run); await charge(run); await announce(run) },

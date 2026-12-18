@@ -1,7 +1,7 @@
 # One image runs the whole app: the Next.js server (pages, API, scheduler). Railway builds it from the repo root.
 FROM node:22-bookworm-slim
 
-# ffmpeg makes the videos; the Noto fonts draw Hindi captions and the PDF report.
+# ffmpeg makes the videos; the Noto fonts draw the Hindi captions.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-core ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -19,7 +19,6 @@ COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
 COPY packages/pipeline/package.json packages/pipeline/
 COPY packages/providers/package.json packages/providers/
-COPY packages/report/package.json packages/report/
 RUN pnpm install --frozen-lockfile
 
 COPY . .

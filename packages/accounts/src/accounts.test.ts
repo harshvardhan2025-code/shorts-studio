@@ -170,25 +170,11 @@ describe('recent uploads', () => {
   })
 })
 
-import { fetchChannelVideos, parseDuration } from './index'
-describe('channel videos', () => {
+import { parseDuration } from './index'
+describe('duration parsing', () => {
   it('parses ISO durations', () => {
     expect(parseDuration('PT45S')).toBe(45); expect(parseDuration('PT1M5S')).toBe(65)
     expect(parseDuration('PT1H2M3S')).toBe(3723); expect(parseDuration('garbage')).toBe(0)
-  })
-  const route: Handler = (u) => u.includes('/channels') ? { body: { items: [{ contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] } }
-    : u.includes('/playlistItems') ? { body: { items: [{ contentDetails: { videoId: 'a' } }, { contentDetails: { videoId: 'b' } }] } }
-      : { body: { items: [
-        { id: 'a', snippet: { title: 'One', publishedAt: '2026-01-01T00:00:00Z', tags: ['x'] }, contentDetails: { duration: 'PT30S' }, statistics: { viewCount: '100', likeCount: '10' }, status: { privacyStatus: 'public' } },
-        { id: 'b', snippet: { title: 'Two', publishedAt: '2026-01-02T00:00:00Z' }, contentDetails: { duration: 'PT5M' }, statistics: { viewCount: '5' }, status: { privacyStatus: 'private' } }] } }
-  it('joins ids with stats and tolerates missing fields', async () => {
-    const v = await fetchChannelVideos('AT', 50, fakeFetch(route))
-    expect(v).toHaveLength(2)
-    expect(v[0]).toMatchObject({ id: 'a', durationS: 30, views: 100, likes: 10, tags: ['x'] })
-    expect(v[1]).toMatchObject({ comments: 0, likes: 0, privacy: 'private', tags: [] })
-  })
-  it('returns [] for a channel with no uploads', async () => {
-    expect(await fetchChannelVideos('AT', 50, fakeFetch(() => ({ body: { items: [{ contentDetails: { relatedPlaylists: {} } }] } })))).toEqual([])
   })
 })
 

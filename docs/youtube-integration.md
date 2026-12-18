@@ -143,14 +143,3 @@ The code today is a single-user prototype. For multiple creators we still need (
 5. **Per-environment OAuth clients and redirect URIs.** Register localhost, staging and production callbacks separately.
 6. **Quota accounting.** Count uploads per day across all users against the project limit and queue overflow to the next day.
 7. **Privacy policy and data deletion.** Disconnect already revokes at Google and deletes stored tokens. The policy must say so, and offer account deletion (also needed for verification and the India DPDP Act, R-23).
-
-## 6. Channel report (PDF)
-
-`GET /api/accounts/[id]/report` (button **Download channel report (PDF)** on the YouTube card) builds a PDF from live data: channel overview, the latest 50 public videos with stats, format split, top videos, average views by weekday (IST), title habits, repeated keywords and tags, and rule-based recommendations.
-
-- Analysis is pure code (`packages/core/src/analysis.ts`), rendering is `packages/report`. No AI model is involved.
-- Patterns (best day, title habits, keywords) only appear from **6 public videos**; below that the report says so instead of guessing. An empty channel gets a short "nothing to analyse yet" report.
-- "Best day/hour" needs at least 2 videos behind it, so one lucky post cannot win.
-- Views are lifetime totals, so newer videos look weaker. The footnote says this.
-- Hindi titles need a system Devanagari font; see DEFERRED.md.
-- API cost: about 4 quota units per report (channel, playlist page, videos batch).

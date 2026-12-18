@@ -26,6 +26,5 @@ export async function GET(req: Request) {
     accounts,
     youtube: { configured: !!cfg, redirectUri: redirectUri() },
     instagram: { configured: false },
-    providers: process.env.PROVIDERS === 'real' ? 'real' : 'fake',
   })
 }

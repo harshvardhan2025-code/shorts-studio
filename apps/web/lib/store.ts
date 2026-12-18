@@ -52,12 +52,11 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
   beforeShort?: () => Promise<string | undefined> }): RunRecord {
   const id = `run-${Date.now().toString(36)}`
   const rec: RunRecord = {
-    id, accountId: a.accountId, profile: a.profile, planned: a.n, sample: (process.env.PROVIDERS ?? 'fake') !== 'real', media: a.media ? 'basic' : 'sample',
+    id, accountId: a.accountId, profile: a.profile, planned: a.n, sample: !a.wrap && !a.media, media: a.media ? 'basic' : 'sample',
     status: 'running', stage: 'Discover', startedAt: new Date().toISOString(),
     result: { topics: [], selected: [], shorts: [], discoverUsd: 0 },
   }
   runs.set(id, rec)
-  const mode = (process.env.PROVIDERS ?? 'fake') as 'fake' | 'real'
   // Chained so a slow save can never land after a newer one. A failed save is retried by the next step.
   let saving: Promise<unknown> = Promise.resolve()
   const checkpoint = () => {
@@ -68,9 +67,9 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
   // Fire and forget: the HTTP request returns immediately, the UI polls for progress.
   void (async () => {
     try {
-      const providers = makeProviders(mode)
-      // Sample mode still produces a real, playable placeholder mp4 when ffmpeg is installed.
-      if (mode === 'fake' && (await ffmpegAvailable())) {
+      const providers = makeProviders()
+      // The base still produces a real, playable placeholder mp4 when ffmpeg is installed; Basic video replaces it.
+      if (await ffmpegAvailable()) {
         providers.renderer = sampleRenderer
         providers.storage = { put: (key, body) => diskStorage.put(`${id}-${key}`, body) }
       }

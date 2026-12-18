@@ -9,9 +9,6 @@ catalogs:
     '@types/node':
       specifier: ^22.0.0
       version: 22.20.8
-    '@types/pdfkit':
-      specifier: ^0.17.7
-      version: 0.17.7
     '@types/react':
       specifier: ^19.3.4
       version: 19.3.4
@@ -27,9 +24,6 @@ catalogs:
     next:
       specifier: ^15.5.29
       version: 15.5.29
-    pdfkit:
-      specifier: ^0.21.0
-      version: 0.21.0
     postgres:
       specifier: ^4.3.0
       version: 4.3.0
@@ -83,9 +77,6 @@ importers:
       '@shorts/providers':
         specifier: workspace:*
         version: link:../../packages/providers
-      '@shorts/report':
-        specifier: workspace:*
-        version: link:../../packages/report
       '@shorts/video':
         specifier: workspace:*
         version: link:../../backend/video
@@ -95,9 +86,6 @@ importers:
       next:
         specifier: 'catalog:'
         version: 15.5.29(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      pdfkit:
-        specifier: 'catalog:'
-        version: 0.21.0
       postgres:
         specifier: 'catalog:'
         version: 4.3.0
@@ -264,28 +252,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.8
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
-      vitest:
-        specifier: 'catalog:'
-        version: 2.1.9(@types/node@22.20.8)
-
-  packages/report:
-    dependencies:
-      '@shorts/core':
-        specifier: workspace:*
-        version: link:../core
-      pdfkit:
-        specifier: 'catalog:'
-        version: 0.21.0
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.20.8
-      '@types/pdfkit':
-        specifier: 'catalog:'
-        version: 0.17.7
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -1091,14 +1057,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@noble/ciphers@2.5.0':
-    resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
-    engines: {node: '>= 20.19.0'}
-
-  '@noble/hashes@2.5.0':
-    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
-    engines: {node: '>= 20.19.0'}
-
   '@rollup/rollup-android-arm-eabi@4.71.0':
     resolution: {integrity: sha512-/o11tu1olB3S19Qa7gB3lBCxBDgIAftYh1B1xenF0U9yyOKPxnyDhKLnIFFfukovL4v+mgeERFgXngDwfJBrUw==}
     cpu: [arm]
@@ -1268,9 +1226,6 @@ packages:
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
-  '@types/pdfkit@0.17.7':
-    resolution: {integrity: sha512-VMOZDWw7HtNtLbjIuHIhVArm9PlV0gxpz32jAl1IuXWlIgbr1lKFoTsrtvEzY8a9BIpQJEE5DwNPKD50otTs6g==}
-
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
     peerDependencies:
@@ -1312,9 +1267,6 @@ packages:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
 
-  brotli@2.2.0:
-    resolution: {integrity: sha512-rgAdFn9g2B2bY1zSaojrjamA6aa7zrt8iFfGr4rziJv6aCg2CT5beDXo15vXv+tM3qRI6kiOPfZOUtfaLCK/8w==}
-
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
 
@@ -1355,9 +1307,6 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
-
-  dfa@2.0.0:
-    resolution: {integrity: sha512-4Z/ig4JY/6CyXaPvkjuJu7q5+6SikugixA/1wf/52A9Z+WOJr8NFKd60pv6KCwsdVdDmCCE3JrGwPFYxNcw8xw==}
 
   drizzle-kit@0.31.11:
     resolution: {integrity: sha512-YCYqxTLIB2OCqf6w9/Vef13baBVbwQIPcbT4Y56AfO6B9ajZhDhD8Jkveg/hJvT/iuMloKD/IYYkyMMNhr7Kqg==}
@@ -1488,12 +1437,6 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
-  fflate@0.8.4:
-    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
-
-  fontkit@3.1.1:
-    resolution: {integrity: sha512-ztxqBijRfmdAWqz2hNaPxQizUei5PiSBX/wuE9zbBpreOmyUMIyemE74PVjO7uxK5Dly4kTIpddC2fqIwqt+OA==}
-
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -1501,10 +1444,6 @@ packages:
 
   get-tsconfig@4.14.7:
     resolution: {integrity: sha512-uT5DTS9DxGH3MRSl+tqgUAeHHOG9eiJQQS6U3fWoP3W2o3qeo8EZTGXVy97+/0RGZTykasxCr2coaVs/vGsujA==}
-
-  linebreak@2.2.0:
-    resolution: {integrity: sha512-9Unc1KSp/iHJ1coR/CXVTuu99AoEjsnYq3W1Yn1Vevlq+m3DETyvD2aBbZquzzAl5hzBhlUY1GG5z9bi6UiQBQ==}
-    engines: {node: '>=20.17.0'}
 
   loupe@3.2.1:
     resolution: {integrity: sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ==}
@@ -1548,15 +1487,8 @@ packages:
     resolution: {integrity: sha512-//nshmD55c46FuFw26xV/xFAaB5HF9Xdap7HJBBnrKdAd6/GxDBaNA1870O79+9ueg61cZLSVc+OaFlfmObYVQ==}
     engines: {node: '>= 14.16'}
 
-  pdfkit@0.21.0:
-    resolution: {integrity: sha512-AMqXGfsLVac+x/OwXY7cGcRMbztphIYm1MZ4kIerVUKU9fja6pA2pxOm2bwKisutu7Gg/4YT2thz2OrNNFYmzg==}
-
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
-
-  png-js@3.0.0:
-    resolution: {integrity: sha512-4cXXV2NPgaYdSpa/HrA3bdB9/eJrJppUW2kCYpQkmWOY9/J0B2tKa0EsDymImaDZidoV7hnp8Qx6W6vqodDXwg==}
-    engines: {node: '>=18'}
 
   postcss@8.4.31:
     resolution: {integrity: sha512-PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==}
@@ -1581,9 +1513,6 @@ packages:
 
   resolve-pkg-maps@1.0.0:
     resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
-
-  restructure@3.0.2:
-    resolution: {integrity: sha512-gSfoiOEA0VPE6Tukkrr7I0RBdE0s7H1eFCDBk05l1KIQT1UIKNc5JZy6jdyW6eYH3aR3g5b3PuL77rq0hvwtAw==}
 
   rollup@4.71.0:
     resolution: {integrity: sha512-cQt7DdTdN2RZQ7zaGNMh9mJDAo2pP4KoX+WCp7Ud9Cr2I95VQf/WRHBcykiSh2q4lRri8Botoc1hZ1o6hJ17nQ==}
@@ -1677,13 +1606,6 @@ packages:
 
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
-
-  unicode-properties@2.0.2:
-    resolution: {integrity: sha512-7MWOxBC6aT/+xeMKjdnp3GEuAMLmu0uRGD3jAN3PrGnjKynnellVkvQ6OYdeSIBwSdo67+zvgs1//7Qenb9iSA==}
-
-  unicode-trie@3.0.0:
-    resolution: {integrity: sha512-Cy+7EIpopVQ7ZCVZ8dFo1fmTk1lHMNxY62SeEhxsVEmISZEryEGgKSLzz6z6pquJXXopamfpi2AzsDCJ7KmAOA==}
-    engines: {node: '>=20.17.0'}
 
   vite-node@2.1.9:
     resolution: {integrity: sha512-AM9aQ/IPrW/6ENLQg3AGY4K1N2TGZdR5e4gu/MmmR2xR3Ll1+dib+nook92g4TV3PXVyeyxdWwtaCAiUL0hMxA==}
@@ -2199,10 +2121,6 @@ snapshots:
   '@next/swc-win32-x64-msvc@15.5.29':
     optional: true
 
-  '@noble/ciphers@2.5.0': {}
-
-  '@noble/hashes@2.5.0': {}
-
   '@rollup/rollup-android-arm-eabi@4.71.0':
     optional: true
 
@@ -2309,10 +2227,6 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/pdfkit@0.17.7':
-    dependencies:
-      '@types/node': 22.20.8
-
   '@types/react-dom@19.3.0(@types/react@19.3.4)':
     dependencies:
       '@types/react': 19.3.4
@@ -2363,8 +2277,6 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  brotli@2.2.0: {}
-
   buffer-from@1.1.2: {}
 
   cac@6.7.14: {}
@@ -2393,8 +2305,6 @@ snapshots:
 
   detect-libc@2.1.2:
     optional: true
-
-  dfa@2.0.0: {}
 
   drizzle-kit@0.31.11:
     dependencies:
@@ -2524,27 +2434,12 @@ snapshots:
 
   expect-type@1.4.0: {}
 
-  fflate@0.8.4: {}
-
-  fontkit@3.1.1:
-    dependencies:
-      brotli: 2.2.0
-      dfa: 2.0.0
-      fflate: 0.8.4
-      restructure: 3.0.2
-      unicode-properties: 2.0.2
-      unicode-trie: 3.0.0
-
   fsevents@2.3.3:
     optional: true
 
   get-tsconfig@4.14.7:
     dependencies:
       resolve-pkg-maps: 1.0.0
-
-  linebreak@2.2.0:
-    dependencies:
-      unicode-trie: 3.0.0
 
   loupe@3.2.1: {}
 
@@ -2584,20 +2479,7 @@ snapshots:
 
   pathval@2.0.1: {}
 
-  pdfkit@0.21.0:
-    dependencies:
-      '@noble/ciphers': 2.5.0
-      '@noble/hashes': 2.5.0
-      fflate: 0.8.4
-      fontkit: 3.1.1
-      linebreak: 2.2.0
-      png-js: 3.0.0
-
   picocolors@1.1.1: {}
-
-  png-js@3.0.0:
-    dependencies:
-      fflate: 0.8.4
 
   postcss@8.4.31:
     dependencies:
@@ -2621,8 +2503,6 @@ snapshots:
   react@19.3.1: {}
 
   resolve-pkg-maps@1.0.0: {}
-
-  restructure@3.0.2: {}
 
   rollup@4.71.0:
     dependencies:
@@ -2745,14 +2625,6 @@ snapshots:
   typescript@5.9.3: {}
 
   undici-types@6.21.0: {}
-
-  unicode-properties@2.0.2:
-    dependencies:
-      unicode-trie: 3.0.0
-
-  unicode-trie@3.0.0:
-    dependencies:
-      fflate: 0.8.4
 
   vite-node@2.1.9(@types/node@22.20.8):
     dependencies:

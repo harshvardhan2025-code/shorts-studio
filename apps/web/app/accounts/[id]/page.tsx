@@ -69,7 +69,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         <RunSetup {...setup} quiet={!ready} />
       </div>
 
-      <div className="grid g2" style={{ alignItems: 'start' }}>
+      <div className="grid g2">
         <div className="card">
           <h2 className="sec-t">Channel</h2>
           <dl className="kv">
@@ -78,7 +78,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
             <dt>Niche</dt><dd>{a.profile.niche || 'Not set'}</dd>
             <dt>Language</dt><dd>{a.profile.language === 'hi' ? 'Hindi' : 'English'}</dd>
           </dl>
-          {a.status === 'connected' && <a className="btn secondary sm" href={`/api/accounts/${a.id}/report`} download style={{ marginTop: 14 }}>Download channel report (PDF)</a>}
+          <Link className="btn secondary sm" href={`${base}/analytics`} style={{ marginTop: 14 }}>See analytics</Link>
         </div>
         <div className="card">
           <h2 className="sec-t">Channel connection</h2>

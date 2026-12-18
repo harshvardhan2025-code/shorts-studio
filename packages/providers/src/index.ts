@@ -4,8 +4,8 @@ export * from './fakes'
 import type { Providers } from './types'
 import { makeFakeProviders } from './fakes'
 
-export function makeProviders(mode: 'fake' | 'real' = 'fake'): Providers {
-  if (mode === 'fake') return makeFakeProviders()
-  throw new Error('Real providers are not implemented yet (plan Task 5). Use PROVIDERS=fake.')
+/** The placeholder providers every run starts from. Real topics, scripts, voice and pictures are swapped in on top when their keys are set. */
+export function makeProviders(): Providers {
+  return makeFakeProviders()
 }
 export * from './sample-video'

@@ -5,7 +5,7 @@ AI pipeline that generates YouTube Shorts per connected channel (profile -> topi
 ## Layout
 pnpm workspace + Turborepo. Every folder under `apps/`, `backend/` and `packages/` is a package named `@shorts/<folder>` with its own `package.json` (dependencies, `test`, `typecheck`) and `tsconfig.json` extending `tsconfig.base.json`. Packages are TypeScript source (`exports` -> `./src/index.ts`), no build step. Internal dependencies use `workspace:*`; outside libraries use `catalog:` (versions live once, in `pnpm-workspace.yaml`).
 - `apps/web` - Next.js UI + thin API routes (dev on port 3100). The only app.
-- `packages/core` - shared types/schemas; `pipeline` - generation steps; `providers` - LLM/media/TTS providers (`PROVIDERS=fake` for offline); `accounts` - connected accounts/tokens; `db` - Drizzle schema + migrations; `report` - PDF channel report
+- `packages/core` - shared types/schemas; `pipeline` - generation steps; `providers` - LLM/media/TTS providers (placeholders when no API keys are set, so everything runs offline); `accounts` - connected accounts/tokens; `db` - Drizzle schema + migrations
 - `backend/` - server-side feature logic (no HTTP). `explore/` = topic discovery and scripting, documented in `backend/explore/ARCHITECTURE.md`; `video/` = video generation (Basic built, Pro to research) and credits, documented in `backend/video/ARCHITECTURE.md`
 - `experiments/` - throwaway research scripts and pages, not part of the app
 - `docs/` - SOW/LLD, `TODO.md` (prioritised next steps), `DEFERRED.md` (postponed work), `database.md`, `youtube-integration.md`, `pollinations.md` (voice/image/timing models, curls), `samples/`, `superpowers/` (specs and plans)

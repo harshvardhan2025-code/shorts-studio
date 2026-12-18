@@ -49,9 +49,8 @@ export async function beginRemake(uid: string, account: AccountWithProfile, shor
     const p = account.profile
     const attempt = `remake-${Date.now().toString(36)}`
     try {
-      const mode = (process.env.PROVIDERS ?? 'fake') as 'fake' | 'real'
-      const base = makeProviders(mode)
-      if (mode === 'fake' && (await ffmpegAvailable())) {
+      const base = makeProviders()
+      if (await ffmpegAvailable()) {
         base.renderer = sampleRenderer
         base.storage = diskStorage
       }

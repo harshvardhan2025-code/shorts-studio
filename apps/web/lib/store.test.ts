@@ -12,7 +12,7 @@ describe('saving a run while it is still going', () => {
       startRun({
         accountId: 'a1', profile, n: 2, recent: [],
         // Keep the test off ffmpeg and the disk.
-        wrap: (base) => ({ ...base, renderer: makeProviders('fake').renderer, storage: makeProviders('fake').storage }),
+        wrap: (base) => ({ ...base, renderer: makeProviders().renderer, storage: makeProviders().storage }),
         onCheckpoint: async (r: RunRecord) => {
           await new Promise((res) => setTimeout(res, 2)) // a slow database must not reorder or outlive the final save
           seen.push({ status: r.status, topics: r.result.topics.length, ready: r.result.shorts.filter((s) => s.state === 'ready').length })

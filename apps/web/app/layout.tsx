@@ -18,7 +18,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     ? await Promise.all([accountsOf(user.id), creditBalance(db, user.id), unreadCount(db, user.id)])
     : [[], 0, 0]
   // Placeholder content only when no AI key (Pollinations or Gemini) is connected.
-  const sample = process.env.PROVIDERS !== 'real' && !process.env.GEMINI_API_KEY && !process.env.POLLINATIONS_API_KEY
+  const sample = !process.env.GEMINI_API_KEY && !process.env.POLLINATIONS_API_KEY
   const linked = accounts.length > 0
   return (
     // Browser extensions such as Dark Reader add attributes to <html> before React loads. This ignores differences on
