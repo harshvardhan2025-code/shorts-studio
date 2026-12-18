@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sharedDb, usageReport } from '@shorts/db'
 import { ownedAccount, currentUserId } from '@/lib/accounts'
+import { testCreditsOn } from '@/lib/test-credits'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,5 +19,5 @@ export async function GET(req: Request) {
     uid = owned.uid
   } else uid = await currentUserId()
   const report = await usageReport(sharedDb(), uid, { days, accountId: accountId ?? undefined, tz: TZ() })
-  return NextResponse.json({ ...report, testCredits: process.env.NODE_ENV !== 'production' || process.env.TEST_CREDITS === 'on' })
+  return NextResponse.json({ ...report, testCredits: testCreditsOn() })
 }

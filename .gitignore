@@ -16,3 +16,5 @@ client_secret_*.json
 # other channels' YouTube data: not to be committed or kept past 30 days
 experiments/spike-result*.json
 .turbo
+
+build_logs.*.log
