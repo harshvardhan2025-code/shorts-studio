@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cache } from 'react'
 import { fromRoot } from '@shorts/core/paths'
 import type { AccountStore, StoredAccount } from '@shorts/accounts'
 import { newKey, type ChannelInfo, type YtConfig } from '@shorts/accounts'
@@ -65,10 +66,10 @@ export const dbStore: AccountStore = {
 export const deps = (cfg: YtConfig) => ({ cfg, store: dbStore, key: encKey() })
 
 /** The account, only if it belongs to the current user. Routes use this for every `[id]`. */
-export async function ownedAccount(id: string) {
+export const ownedAccount = cache(async (id: string) => {
   const uid = await currentUserId()
   return { uid, account: await getOwnedAccount(sharedDb(), uid, id) }
-}
+})
 export { deleteAccount }
 export { currentUser, currentUserId } from './session'
 export { dbReady } from './ready'

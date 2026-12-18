@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { cache } from 'react'
 import { SESSION_DAYS, sessionUser, sharedDb, type User } from '@shorts/db'
 import { dbReady } from './ready'
 
@@ -10,13 +11,16 @@ export async function sessionToken(): Promise<string | undefined> {
   return (await cookies()).get(SESSION_COOKIE)?.value
 }
 
-/** The signed-in user, or undefined. */
-export async function findUser(): Promise<User | undefined> {
+/**
+ * The signed-in user, or undefined. Cached for the length of one page render: the layout and the page both ask, and
+ * each database round trip costs about 100 ms.
+ */
+export const findUser = cache(async (): Promise<User | undefined> => {
   const token = await sessionToken()
   if (!token) return undefined
   await dbReady()
   return sessionUser(sharedDb(), token)
-}
+})
 
 /** The signed-in user. Anyone else is sent to the landing page. */
 export async function currentUser(): Promise<User> {

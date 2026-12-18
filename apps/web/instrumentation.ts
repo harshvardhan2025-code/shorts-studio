@@ -1,6 +1,9 @@
 /** Next runs this once when the server starts. SCHEDULER=off disables publishing on this machine. */
 export async function register() {
-  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.SCHEDULER !== 'off') {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return
+  // Open the database connections now. Each new one costs about 0.4 s (network and TLS), and the first click after a start would pay for several.
+  void import('./lib/warm').then((m) => m.warmDatabase()).catch((e) => console.error('database warm-up:', e instanceof Error ? e.message : e))
+  if (process.env.SCHEDULER !== 'off') {
     const { startScheduler } = await import('./lib/scheduler')
     void startScheduler()
   }
