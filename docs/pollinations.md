@@ -1,6 +1,6 @@
-# Pollinations (voice, images, word timings)
+# Pollinations (text, voice, images, word timings)
 
-Basic shorts get their voice, images and caption timings from [Pollinations](https://enter.pollinations.ai). Scripts still come from Gemini directly. Design: [2026-12-17-basic-video-and-credits-design.md](superpowers/specs/2026-12-17-basic-video-and-credits-design.md).
+Topics, scripts and the policy check (text), and Basic shorts' voice, images and caption timings, all come from [Pollinations](https://enter.pollinations.ai). Gemini is only used when `LLM_PROVIDER=gemini` is set. Design: [2026-12-17-basic-video-and-credits-design.md](superpowers/specs/2026-12-17-basic-video-and-credits-design.md).
 
 All requests below were run against the live API on 17 Dec 2026 and returned HTTP 200.
 
@@ -29,12 +29,17 @@ The cheapest Quest models, and the ones we use:
 
 | Job | Model | Voice | Price |
 |---|---|---|---|
+| Text: topics, scripts, policy check | `openai/gpt-6-luna` | | $0.075 in / $0.375 out per 1M tokens |
+| Text, backup 1 | `openai/gpt-5.4-nano` | | $0.15 in / $0.9375 out per 1M tokens |
+| Text, backup 2 | `z-ai/glm-5.3-flash` | | $0.1125 in / $0.375 out per 1M tokens |
 | English voice | `zyphra/zonos3-mini` | `alloy` (its only voice) | $0.000005 / audio token |
-| Hindi voice | `microsoft/mai-voice-2.1-flash` | `hi-IN-Arjun`; also Dhruv, Grant (male), Kavya, Priya, Harper (female) | $0.00001125 / audio token |
+| Hindi voice | `microsoft/mai-voice-2.1` | `hi-IN-Arjun`; also Dhruv, Grant (male), Kavya, Priya, Harper (female) | $0.0000165 / audio token |
 | Images | `black-forest-labs/flux.1-schnell` | | $0.002 / image |
 | Word timings | `openai/whisper-large-v3` | | $0.0000453 / audio second |
 
-The full model lists with prices need no key: `https://gen.pollinations.ai/audio/models` and `https://gen.pollinations.ai/image/models`.
+The text models try in that order: the next one is used when a model is busy, rate-limited or returns invalid JSON. `TEXT_MODEL` and `TEXT_FALLBACK_MODELS` change them. They cannot watch videos, so the story-pattern step is skipped (see `backend/explore/ARCHITECTURE.md`). Hindi uses `mai-voice-2.1` and not the cheaper `-flash` (see the known issue below).
+
+The full model lists with prices need no key: `https://gen.pollinations.ai/text/models`, `/audio/models` and `/image/models`.
 
 **Known issue (17 Dec 2026):** Whisper could not read the Hindi audio from `mai-voice-2.1-flash`. It returned only `।` with `language=hi`, and "ah, ah, ah" without it. The same Hindi sentence spoken by `microsoft/mai-voice-2.1` (not flash, also Quest, $0.0000165 / audio token) came back word for word with timings. English timings from `zonos3-mini` work.
 
@@ -93,6 +98,17 @@ curl https://gen.pollinations.ai/v1/images/generations \
 ```
 
 The image is base64 in `data[0].b64_json`.
+
+### Text (topics, scripts, policy check)
+
+```bash
+curl https://gen.pollinations.ai/v1/chat/completions \
+  -H "Authorization: Bearer $POLLINATIONS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"openai/gpt-6-luna","messages":[{"role":"user","content":"Reply with JSON only: {\"ok\": true}"}]}'
+```
+
+OpenAI-compatible. The reply text is in `choices[0].message.content` and the cost basis in `usage.prompt_tokens` and `usage.completion_tokens`. The app also sends `response_format` with a JSON schema and writes the schema into the prompt, for models that do not enforce it.
 
 ### Word timings (for captions)
 

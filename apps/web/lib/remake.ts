@@ -6,6 +6,7 @@ import { remakeShort, type Short } from '@shorts/pipeline'
 import { diskStorage, ffmpegAvailable, makeProviders, sampleRenderer, videoDir } from '@shorts/providers'
 import type { Topic } from '@shorts/core'
 import { exploreWrapper } from './explore'
+import { limitRenders } from './render-limit'
 import { shortRow } from './shorts'
 import { basicEstimateUsd, basicWrapper, creditMultiplier } from './video'
 
@@ -58,7 +59,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile, shor
       const store = base.storage
       base.storage = { put: (key, body) => store.put(`${attempt}-${key}`, body) }
       const explored = wrap ? wrap(base, () => {}) : base
-      const providers = media ? media(explored) : explored
+      const providers = limitRenders(media ? media(explored) : explored)
       const short: Short = await remakeShort(
         { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
         topic, providers,

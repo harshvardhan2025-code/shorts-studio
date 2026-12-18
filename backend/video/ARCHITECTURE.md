@@ -125,7 +125,8 @@ Same pipeline with one change: **step 5 makes a short AI video clip per scene in
 
 ## Change log
 
-- 18 Dec 2026: ffmpeg errors now say when the system killed the process (usually out of memory), and the x264 encodes are capped at `FFMPEG_THREADS` (default 4) so a container that sees many host cores does not allocate a frame buffer set per core.
+- 18 Dec 2026: only `MAX_RENDERS` (default 1) videos are assembled at once on the server (`apps/web/lib/render-limit.ts`), so two runs cannot push ffmpeg past the plan's memory. Temporary: removed when renders move to a worker (docs/TODO.md).
+- 18 Dec 2026: ffmpeg errors now say when the system killed the process (usually out of memory), and the x264 encodes are capped at `FFMPEG_THREADS` (default 2) so a container that sees many host cores does not allocate a frame buffer set per core. The final assembly uses the `veryfast` preset: its peak memory fell from about 1 GB to about 490 MB on a 6-scene short, with a slightly smaller file.
 - 17 Dec 2026: Basic built: voice per scene, word timings, one picture per scene, ffmpeg assembly with captions; usage-based credits and the Usage page.
 - 17 Dec 2026: loudness normalised and checked, format and file checks, remake with notes, voice speed option, a run stops before making anything if there are too few good topics.
 - 18 Dec 2026: the `PROVIDERS` setting is gone. A run counts as real (credits shown, spend counted, daily cap applied) when Explore or Basic video is on, i.e. when `POLLINATIONS_API_KEY` or `GEMINI_API_KEY` is set; otherwise it is a free placeholder sample run.

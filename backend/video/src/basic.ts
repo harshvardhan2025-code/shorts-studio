@@ -57,8 +57,12 @@ export function basicImages(pol: Pollinations, cfg: BasicConfig): ImageGen {
  * Each scene's picture stays on screen exactly as long as its voice clip, with a slow zoom (in, out, in...).
  * Scenes are joined and the captions burned in. Output: H.264 + AAC, 1080x1920, 30 fps, plus a thumbnail.
  */
-/** A container sees every core of its host, and x264 keeps a set of frame buffers per thread, so cap it. */
-const THREADS = process.env.FFMPEG_THREADS || '4'
+/**
+ * A container sees every core of its host, and x264 keeps a set of frame buffers per thread, so cap it. Measured
+ * on a 6-scene, 48 s short (1080x1920): the final step peaked at about 1 GB with default threads and the medium
+ * preset, 710 MB with 4 threads, and 490 MB with 2 threads and veryfast. A Railway plan has 1 GB for everything.
+ */
+const THREADS = process.env.FFMPEG_THREADS || '2'
 
 export function basicRenderer(cfg: BasicConfig): Renderer {
   const { width: W, height: H, fps } = cfg
@@ -84,7 +88,7 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
         const inputs = scenes.flatMap((_, i) => ['-i', `scene${i}.mkv`])
         const pads = scenes.map((_, i) => `[${i}:v][${i}:a]`).join('')
         await ffmpeg([...inputs, '-filter_complex', `${pads}concat=n=${scenes.length}:v=1:a=1[v][a];[v]ass=captions.ass[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]`,
-          '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-threads', THREADS, '-c:a', 'aac', '-b:a', '160k',
+          '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'aac', '-b:a', '160k',
           '-movflags', '+faststart', 'final.mp4'], dir)
         await ffmpeg(['-ss', '1', '-i', 'final.mp4', '-frames:v', '1', '-q:v', '3', 'thumb.jpg'], dir)
         return {
