@@ -125,6 +125,7 @@ Same pipeline with one change: **step 5 makes a short AI video clip per scene in
 
 ## Change log
 
+- 18 Dec 2026: ffmpeg was still killed on Railway (1 GB plan) at 440 MiB on the chart. The final assembly now reads the scenes through one concat input instead of one decoder per scene, and caps decoder and filter threads (`-threads`/`-filter_threads` = `FFMPEG_THREADS`, default 2): a decoder starts a thread per host core, so a many-core host used far more memory than a laptop. Peak on a 6-scene short: 330 MB (620 MB with 32 decoder threads under the old layout).
 - 18 Dec 2026: only `MAX_RENDERS` (default 1) videos are assembled at once on the server (`apps/web/lib/render-limit.ts`), so two runs cannot push ffmpeg past the plan's memory. Temporary: removed when renders move to a worker (docs/TODO.md).
 - 18 Dec 2026: ffmpeg errors now say when the system killed the process (usually out of memory), and the x264 encodes are capped at `FFMPEG_THREADS` (default 2) so a container that sees many host cores does not allocate a frame buffer set per core. The final assembly uses the `veryfast` preset: its peak memory fell from about 1 GB to about 490 MB on a 6-scene short, with a slightly smaller file.
 - 17 Dec 2026: Basic built: voice per scene, word timings, one picture per scene, ffmpeg assembly with captions; usage-based credits and the Usage page.

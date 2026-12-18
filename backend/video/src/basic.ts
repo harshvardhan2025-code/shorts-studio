@@ -60,7 +60,9 @@ export function basicImages(pol: Pollinations, cfg: BasicConfig): ImageGen {
 /**
  * A container sees every core of its host, and x264 keeps a set of frame buffers per thread, so cap it. Measured
  * on a 6-scene, 48 s short (1080x1920): the final step peaked at about 1 GB with default threads and the medium
- * preset, 710 MB with 4 threads, and 490 MB with 2 threads and veryfast. A Railway plan has 1 GB for everything.
+ * preset, 710 MB with 4 threads, 490 MB with 2 threads and veryfast, and 330 MB with the single concat input and
+ * decoder threads capped too (620 MB if the decoders may use 32 threads, as on a many-core host). A Railway plan
+ * has 1 GB for everything, and ffmpeg was killed there at the earlier settings.
  */
 const THREADS = process.env.FFMPEG_THREADS || '2'
 
@@ -81,13 +83,14 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
           const z = i % 2 === 0 ? `1+0.12*on/${n}` : `1.12-0.12*on/${n}`
           await ffmpeg(['-loop', '1', '-i', `image${i}.jpg`, '-i', `voice${i}.wav`,
             '-vf', `scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${fps},format=yuv420p`,
-            '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`], dir)
+            '-filter_threads', THREADS, '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`], dir)
           offset += s.durationS
         }
         await writeFile(join(dir, 'captions.ass'), buildAss(words, { font: cfg.font, width: W, height: H }), 'utf8')
-        const inputs = scenes.flatMap((_, i) => ['-i', `scene${i}.mkv`])
-        const pads = scenes.map((_, i) => `[${i}:v][${i}:a]`).join('')
-        await ffmpeg([...inputs, '-filter_complex', `${pads}concat=n=${scenes.length}:v=1:a=1[v][a];[v]ass=captions.ass[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]`,
+        // One input read in order (concat demuxer), not one decoder per scene: each decoder would start a thread per
+        // host core and hold its own frame buffers. '-threads' before '-i' caps the decoder.
+        await writeFile(join(dir, 'list.txt'), scenes.map((_, i) => `file 'scene${i}.mkv'`).join('\n'), 'utf8')
+        await ffmpeg(['-threads', THREADS, '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-filter_threads', THREADS, '-filter_complex', '[0:v]ass=captions.ass[vo];[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]',
           '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'aac', '-b:a', '160k',
           '-movflags', '+faststart', 'final.mp4'], dir)
         await ffmpeg(['-ss', '1', '-i', 'final.mp4', '-frames:v', '1', '-q:v', '3', 'thumb.jpg'], dir)
