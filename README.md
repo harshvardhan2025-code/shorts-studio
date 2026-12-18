@@ -30,7 +30,7 @@ Each package has its own `package.json` and `tsconfig.json`. Outside library ver
 | Git | any | clone the repo |
 | Node.js | 20+ (developed on 24) | runtime |
 | pnpm | 10 (`corepack enable` picks the version in `package.json`) | package manager |
-| Docker Desktop | any | runs Postgres (with pgvector) |
+| An Aiven Postgres service | any plan | the database (needs the pgvector extension, which Aiven provides) |
 | ffmpeg | any recent | renders the sample videos; must be on `PATH`, or set `FFMPEG_PATH` |
 
 ### 2. Clone and install
@@ -57,16 +57,15 @@ Key settings:
 | Variable | Where | Notes |
 |---|---|---|
 | `PROVIDERS` | `.env`, `apps/web/.env.local` | `fake` = offline, no API keys, no cost. Leave as `fake` until you add real provider keys |
-| `DATABASE_URL` | `apps/web/.env.local` | Empty means the local docker DB (`postgres://shorts:shorts_dev_only@localhost:5433/shorts`). For a hosted database paste its connection URL |
-| `DATABASE_CA_CERT` | `apps/web/.env.local` | Path to the server's CA certificate (Aiven: `data/aiven-ca.pem`), used to verify a hosted database |
+| `DATABASE_URL` | `apps/web/.env.local` | Required. The Aiven Service URI |
+| `DATABASE_CA_CERT` | `apps/web/.env.local` | Path to the Aiven CA certificate (`data/aiven-ca.pem`), used to verify the server |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | `apps/web/.env.local` | Only for connecting a YouTube channel. Setup steps in [docs/youtube-integration.md](docs/youtube-integration.md) |
 | `TOKEN_ENC_KEY` | `apps/web/.env.local` | 32 bytes, base64. If empty in dev, one is generated into `data/dev-enc-key`. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 
-### 4. Start the database and migrate
+### 4. Migrate the database
 
 ```bash
-pnpm db:up        # starts Postgres in docker on port 5433
-pnpm db:migrate   # creates the tables
+pnpm db:migrate   # creates the tables on Aiven
 ```
 
 ### 5. Run
@@ -82,7 +81,7 @@ pnpm typecheck    # every package, through Turborepo
 pnpm test         # every package
 ```
 
-DB tests use `DATABASE_URL_TEST` (default `.../shorts_test` on the same server). Create that database first, e.g. `docker exec shorts-db createdb -U shorts shorts_test`.
+DB tests run on the same Aiven service in their own databases (`DATABASE_URL`'s name plus `_test`, created on first run), never in the app's data. Set `DATABASE_URL_TEST` to use another name (it must contain "test").
 
 ## Things that do not travel with the clone
 
@@ -96,7 +95,7 @@ These are git-ignored on purpose, so a fresh machine starts clean:
 ## Changing the setup for another environment
 
 - **Different port or host:** change the port in the `dev` script in `package.json`, then set `GOOGLE_REDIRECT_URI` to match and register that exact URI in Google Cloud.
-- **Different database:** set `DATABASE_URL` to your Postgres (needs the `pgvector` extension) and run `pnpm db:migrate`.
+- **Different database:** set `DATABASE_URL` to another Aiven (or any Postgres with the `pgvector` extension) and run `pnpm db:migrate`.
 - **Real AI providers:** set `PROVIDERS` and the matching keys (`ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, `ELEVENLABS_API_KEY`, ...) in `.env`. Spend per short is capped by `MAX_USD_PER_SHORT`.
 - **Production hosting:** the database is Postgres on Aiven (see [docs/database.md](docs/database.md)); web app hosting is not decided. See [docs/DEFERRED.md](docs/DEFERRED.md) for what is not built yet. Sign-in is with Google and uses the same OAuth client and redirect URI as channel linking. Scheduled shorts are uploaded by the running web server, so keep it on (`SCHEDULER=off` stops a machine from publishing).
 
@@ -105,7 +104,7 @@ These are git-ignored on purpose, so a fresh machine starts clean:
 | Symptom | Fix |
 |---|---|
 | `ffmpeg not found` | Install ffmpeg, or set `FFMPEG_PATH` to the binary |
-| Connection refused on 5433 | Run `pnpm db:up`; check Docker is running and the port is free |
+| `DATABASE_URL is not set` or cannot connect | Set `DATABASE_URL` and `DATABASE_CA_CERT` in `apps/web/.env.local` from the Aiven console |
 | `redirect_uri_mismatch` | Registered URI differs from `GOOGLE_REDIRECT_URI` (see [docs/youtube-integration.md](docs/youtube-integration.md)) |
 | `TOKEN_ENC_KEY must be 32 bytes` | Regenerate with the command above |
 | Env changes ignored | Restart `pnpm dev`; env is read at startup |

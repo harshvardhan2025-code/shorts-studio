@@ -1,6 +1,6 @@
 # Database and data model
 
-Postgres 16 with pgvector, run locally in Docker. Schema is defined with Drizzle in `packages/db/src/schema.ts`; migrations are in `packages/db/migrations`.
+Postgres 16 with pgvector, hosted on Aiven. There is no local database. Schema is defined with Drizzle in `packages/db/src/schema.ts`; migrations are in `packages/db/migrations`.
 
 ## Why the model looks like this
 
@@ -34,16 +34,14 @@ users  1 ──< connected_accounts  1 ──1 channel_profiles  1 ──< past_
 ## Running it
 
 ```
-pnpm db:up          # start Postgres in Docker (port 5433, so it never clashes with another Postgres on 5432)
 pnpm db:migrate     # apply migrations (the web app also does this on first request)
 pnpm db:generate    # after editing schema.ts: create a new migration file
-pnpm test           # includes packages/db tests against the shorts_test database
+pnpm test           # includes packages/db tests, run on Aiven in their own test database
 ```
 
-- Dev connection: `postgres://shorts:shorts_dev_only@localhost:5433/shorts` (override with `DATABASE_URL`).
-- Tests use a separate `shorts_test` database (`DATABASE_URL_TEST`) and **fail loudly** if Postgres is not running.
-- The dev password is for local Docker only. Never reuse it anywhere else.
-- To inspect: `docker exec -it shorts-db psql -U shorts -d shorts`.
+- The app connects with `DATABASE_URL` (the Aiven Service URI). It is required; there is no local fallback.
+- Tests run on the same Aiven service but in their own databases: `DATABASE_URL`'s database name plus `_test` (and `_test_flow`), created on first run. Set `DATABASE_URL_TEST` to choose another name; it must contain "test", because tests empty their tables. They **fail loudly** if Aiven cannot be reached.
+- To inspect: use the Aiven console, or `psql` with the Service URI.
 
 ## Current limitations
 
@@ -55,10 +53,10 @@ See [DEFERRED.md](DEFERRED.md). The main ones: no sign-in yet (everything belong
 
 Settings, in `apps/web/.env.local`:
 
-- `DATABASE_URL`: the Aiven Service URI. Empty means the local docker database.
-- `DATABASE_CA_CERT`: path to the project CA certificate downloaded from the Aiven console (`data/aiven-ca.pem`). The server is verified against it. `?sslmode=require` alone only encrypts.
+- `DATABASE_URL`: the Aiven Service URI.
+- `DATABASE_CA_CERT`: path to the project CA certificate downloaded from the Aiven console (`data/aiven-ca.pem`), or the certificate text itself on a host without files (such as Railway). The server is verified against it. `?sslmode=require` alone only encrypts.
 
-`pnpm db:migrate` reads the same file. Tests always use the local `shorts_test` database.
+`pnpm db:migrate` reads the same file. Tests always use their own `_test` database on the same service.
 
 What we still own:
 

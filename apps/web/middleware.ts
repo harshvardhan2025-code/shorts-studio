@@ -10,7 +10,7 @@ export function middleware(req: NextRequest) {
     const origin = req.headers.get('origin')
     if (origin && new URL(origin).host !== req.headers.get('host')) return NextResponse.json({ error: 'Request from another site was refused.' }, { status: 403 })
   }
-  const open = pathname === '/welcome' || pathname.startsWith('/api/auth/') || pathname === '/api/oauth/youtube/callback'
+  const open = pathname === '/welcome' || pathname === '/api/health' || pathname.startsWith('/api/auth/') || pathname === '/api/oauth/youtube/callback'
   if (open || req.cookies.has('ss_session')) return NextResponse.next()
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   return NextResponse.redirect(new URL('/welcome', req.url))

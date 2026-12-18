@@ -5,6 +5,8 @@ import { Dialog, Spin } from '../_components/ui'
 import { BASIC_SHORT_CREDITS, PRO_SHORT_CREDITS } from '@shorts/core/publishing'
 
 interface Report {
+  /** False on a server that does not hand out free credits. */
+  testCredits?: boolean
   balanceMicros: number
   spent: { todayMicros: number; d7Micros: number; d30Micros: number }
   shorts: { today: number; d7: number; d30: number }
@@ -241,6 +243,7 @@ export default function UsagePage() {
       </section>
 
       <Dialog open={buy} onClose={() => setBuy(false)} title="Add credits">
+        {report?.testCredits === false ? <p className="small mute">Buying credits is not available yet. Contact us to top up your balance.</p> : <>
         <p className="small mute">Test credits only for now: no payment is taken. Credits do not expire.</p>
         <div className="grid g2">
           {[5, 10, 25, 50].map((n) => (
@@ -251,6 +254,7 @@ export default function UsagePage() {
         <label className="field-sm" style={{ marginTop: 12 }}><span>Other amount</span><input type="number" min={1} max={500} value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></label>
         <p>New balance: <b>{(usd + (amount || 0)).toFixed(2)} credits</b></p>
         <button type="button" className="btn" onClick={() => void addCredits()} disabled={adding || !(amount >= 1)}><Spin on={adding} />Add {amount || 0} test credits</button>
+        </>}
       </Dialog>
     </main>
   )

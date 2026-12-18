@@ -4,17 +4,14 @@ import {
   cancelPost, claimPost, claimRemake, createPost, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
   listPosts, listShorts, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, unreadCount, updatePost, upsertAccount,
 } from './index'
+import { ensureDatabase, testUrl } from './testing'
 
 // Its own database, so it can run beside db.test.ts.
-const BASE = process.env.DATABASE_URL_TEST ?? 'postgres://shorts:shorts_dev_only@localhost:5433/shorts_test'
-const URL_ = `${BASE}_flow`
+const URL_ = testUrl('_flow')
 const { db, sql: pg } = makeDb(URL_)
 
 beforeAll(async () => {
-  const admin = makeDb(BASE)
-  const name = new URL(URL_).pathname.slice(1)
-  if (!(await admin.sql`select 1 from pg_database where datname = ${name}`).length) await admin.sql.unsafe(`create database "${name}"`)
-  await admin.sql.end()
+  await ensureDatabase(URL_)
   await runMigrations(URL_)
 })
 afterAll(async () => { await pg.end() })

@@ -17,6 +17,8 @@ const dataDir = fromRoot(process.env.DATA_DIR ?? 'data')
 /** TOKEN_ENC_KEY from env; in dev we generate and keep one in data/ so linking works with zero setup. */
 export function encKey(): string {
   if (process.env.TOKEN_ENC_KEY) return process.env.TOKEN_ENC_KEY
+  // A key made on the server would be lost with its disk, and every linked channel would have to be reconnected.
+  if (process.env.NODE_ENV === 'production') throw new Error('TOKEN_ENC_KEY must be set on a server.')
   const p = join(dataDir, 'dev-enc-key')
   if (!existsSync(p)) { mkdirSync(dataDir, { recursive: true }); writeFileSync(p, newKey()) }
   return readFileSync(p, 'utf8').trim()

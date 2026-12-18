@@ -1,0 +1,11 @@
+**/node_modules
+**/.next
+**/.turbo
+.git
+data
+docs
+experiments
+**/.env
+**/.env.*
+client_secret_*.json
+*.log

@@ -6,28 +6,29 @@ import { fromRoot } from '@shorts/core/paths'
 import * as schema from './schema'
 
 export type Db = ReturnType<typeof makeDb>['db']
-export const DEFAULT_URL = 'postgres://shorts:shorts_dev_only@localhost:5433/shorts'
 // Resolved from the repo root, whichever package is running. A static new URL(..., import.meta.url) would make Next's
 // bundler try to treat the folder as a module.
 const MIGRATIONS = process.env.MIGRATIONS_DIR ?? fromRoot('packages/db/migrations')
 
 /**
  * A hosted database such as Aiven signs its certificate with its own CA. With DATABASE_CA_CERT set to that file, the
- * server is verified; `?sslmode=require` alone only encrypts. Local databases are left as they are.
+ * server is verified; `?sslmode=require` alone only encrypts. On a host without
+ * files, the variable may hold the certificate text itself.
  */
 export function connectionOptions(url: string, caPath = process.env.DATABASE_CA_CERT): postgres.Options<{}> {
   const base = { max: 5, onnotice: () => {} }
-  if (!caPath || ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) return base
+  if (!caPath) return base
   let ca: string
   try {
-    ca = readFileSync(fromRoot(caPath), 'utf8')
+    ca = caPath.includes('BEGIN CERTIFICATE') ? caPath : readFileSync(fromRoot(caPath), 'utf8')
   } catch {
     throw new Error(`DATABASE_CA_CERT: cannot read ${fromRoot(caPath)}`)
   }
   return { ...base, ssl: { ca, rejectUnauthorized: true } }
 }
 
-export function makeDb(url = process.env.DATABASE_URL || DEFAULT_URL) {
+export function makeDb(url = process.env.DATABASE_URL) {
+  if (!url) throw new Error('DATABASE_URL is not set. Paste the Aiven Service URI into apps/web/.env.local (see docs/database.md).')
   const sql = postgres(url, connectionOptions(url))
   return { db: drizzle(sql, { schema }), sql }
 }

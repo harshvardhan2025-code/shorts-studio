@@ -5,9 +5,10 @@ import {
   applyAutofill, channelProfiles, saveRun, listRunSummaries, getRunRow, purgeOldResearch, saveRunShorts, listShorts, getShort, deleteShort, spentSince, createPost, deletePost, getPost, listPosts, updatePost, deleteAccount, disconnectAccount, ensureUser, getOwnedAccount, listAccounts, makeDb, recentFingerprints,
   recordTopics, runMigrations, addCredits, creditBalance, recordUsage, runUsage, usageReport, type UsageRecord, setAccountStatus, setEmbedding, updateProfile, upsertAccount, type AccountInput,
 } from './index'
+import { ensureDatabase, testUrl } from './testing'
 
-// Real Postgres (docker compose up -d db). Fails loudly if it is not running, never silently skips.
-const URL = process.env.DATABASE_URL_TEST ?? 'postgres://shorts:shorts_dev_only@localhost:5433/shorts_test'
+// The test database on Aiven (see ./testing). Fails loudly if it cannot connect, never silently skips.
+const URL = testUrl()
 const { db, sql: pg } = makeDb(URL)
 
 const acct = (userId: string, over: Partial<AccountInput> = {}): AccountInput => ({
@@ -16,7 +17,7 @@ const acct = (userId: string, over: Partial<AccountInput> = {}): AccountInput =>
 })
 
 let userId: string
-beforeAll(async () => { await runMigrations(URL) })
+beforeAll(async () => { await ensureDatabase(URL); await runMigrations(URL) })
 afterAll(async () => { await pg.end() })
 beforeEach(async () => {
   await db.execute(sql`TRUNCATE users, connected_accounts, channel_profiles, past_topics, scheduled_posts, generated_shorts, pipeline_runs, sessions, free_credit_grants, notifications, post_metrics RESTART IDENTITY CASCADE`)

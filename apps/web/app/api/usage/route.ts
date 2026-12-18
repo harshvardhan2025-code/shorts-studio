@@ -17,5 +17,6 @@ export async function GET(req: Request) {
     if (!owned.account) return NextResponse.json({ error: 'Account not found' }, { status: 404 })
     uid = owned.uid
   } else uid = await currentUserId()
-  return NextResponse.json(await usageReport(sharedDb(), uid, { days, accountId: accountId ?? undefined, tz: TZ() }))
+  const report = await usageReport(sharedDb(), uid, { days, accountId: accountId ?? undefined, tz: TZ() })
+  return NextResponse.json({ ...report, testCredits: process.env.NODE_ENV !== 'production' || process.env.TEST_CREDITS === 'on' })
 }

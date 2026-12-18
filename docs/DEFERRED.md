@@ -43,7 +43,6 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | Row-level security policies | Step 3 | App-level scoping by user id exists; RLS adds defence in depth once real auth exists | With auth |
 | Generated runs and shorts are held in memory (lost on restart); only profiles, accounts and used topics persist | Step 3 | Persisting shorts belongs with the worker and object storage | Task 7 |
 | Niche embedding column exists but is never filled | Step 5 | Needs an embedding provider | Task 5 |
-| Local test Postgres password is a fixed value | Deployment | Used only by local Docker | Before deploy |
 | Database backups and restore drill (check what the Aiven plan keeps) | Deployment | No backup commands of our own yet | Before any real user data |
 
 | Sample video is a placeholder (ffmpeg text-on-gradient, silent audio, no real voice/clips) | Real TTS, stock/AI clips and Remotion rendering need paid provider keys; on hold by user decision | When real providers are connected |
@@ -56,3 +55,5 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | A run stopped by a service failure is not retried on its own | Design asked for 30 minutes of retries; left out by decision. Finished shorts are kept and the user can run again | If outages become common |
 | Email and push notifications (in-app only) | Needs an email service and push setup | Before closed beta |
 | Terms and Privacy pages (named on the landing page as coming soon) | Needs a domain and text | Before applying for Google verification |
+| Railway deploy has not been run yet; the Dockerfile has not been built end to end (Docker was not running on the dev machine) | `docs/deploy.md` has the steps | First deploy |
+| Image is not slimmed (full workspace install, dev dependencies included) | Simplest build that works | If build time or image size becomes a problem |

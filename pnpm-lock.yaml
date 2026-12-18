@@ -95,6 +95,12 @@ importers:
       next:
         specifier: 'catalog:'
         version: 15.5.29(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      pdfkit:
+        specifier: 'catalog:'
+        version: 0.21.0
+      postgres:
+        specifier: 'catalog:'
+        version: 4.3.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
