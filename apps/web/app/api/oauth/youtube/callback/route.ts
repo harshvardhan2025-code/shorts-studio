@@ -3,6 +3,7 @@ import { googleIdentity, linkYoutube, sameState } from '@shorts/accounts'
 import { createSession, grantFreeCredit, sharedDb, signInGoogle } from '@shorts/db'
 import { deps, youtubeConfig } from '@/lib/accounts'
 import { dbReady } from '@/lib/ready'
+import { publicUrl } from '@/lib/public-url'
 import { SESSION_COOKIE, findUser, sessionCookie } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
   const state = url.searchParams.get('state') ?? undefined
   const login = !!state?.startsWith('login.')
   const go = (path: string) => {
-    const res = NextResponse.redirect(new URL(path, req.url))
+    const res = NextResponse.redirect(publicUrl(path, req))
     res.cookies.delete('yt_oauth_state')
     return res
   }

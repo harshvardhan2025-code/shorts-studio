@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { publicUrl } from './lib/public-url'
 
 /**
  * First gate only: no session cookie means no app. The cookie itself is checked against the database by
@@ -13,7 +14,7 @@ export function middleware(req: NextRequest) {
   const open = pathname === '/welcome' || pathname === '/api/health' || pathname.startsWith('/api/auth/') || pathname === '/api/oauth/youtube/callback'
   if (open || req.cookies.has('ss_session')) return NextResponse.next()
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
-  return NextResponse.redirect(new URL('/welcome', req.url))
+  return NextResponse.redirect(publicUrl('/welcome', req))
 }
 
 export const config = { matcher: ['/((?!_next/|favicon.ico).*)'] }

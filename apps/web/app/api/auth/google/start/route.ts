@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { buildLoginUrl, newState } from '@shorts/accounts'
 import { youtubeConfig } from '@/lib/accounts'
+import { publicUrl } from '@/lib/public-url'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(req: Request) {
   const cfg = youtubeConfig()
-  if (!cfg) return NextResponse.redirect(new URL('/welcome?error=' + encodeURIComponent('Google sign-in is not set up on this server.'), req.url))
+  if (!cfg) return NextResponse.redirect(publicUrl('/welcome?error=' + encodeURIComponent('Google sign-in is not set up on this server.'), req))
   const state = `login.${newState()}`
   const res = NextResponse.redirect(buildLoginUrl(cfg, state))
   res.cookies.set('yt_oauth_state', state, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 600 })
