@@ -16,6 +16,9 @@ describe('connectionOptions', () => {
     const pem = '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----'
     expect(connectionOptions(REMOTE, pem).ssl).toEqual({ ca: pem, rejectUnauthorized: true })
   })
+  it('turns a written \\n in the certificate text into a line break', () => {
+    expect(connectionOptions(REMOTE, '-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----').ssl).toMatchObject({ ca: '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----' })
+  })
   it('refuses to connect without a database address', () => {
     const was = process.env.DATABASE_URL
     delete process.env.DATABASE_URL

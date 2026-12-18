@@ -20,7 +20,7 @@ export function connectionOptions(url: string, caPath = process.env.DATABASE_CA_
   if (!caPath) return base
   let ca: string
   try {
-    ca = caPath.includes('BEGIN CERTIFICATE') ? caPath : readFileSync(fromRoot(caPath), 'utf8')
+    ca = caPath.includes('BEGIN CERTIFICATE') ? caPath.replace(/\\n/g, '\n') : readFileSync(fromRoot(caPath), 'utf8')
   } catch {
     throw new Error(`DATABASE_CA_CERT: cannot read ${fromRoot(caPath)}`)
   }
