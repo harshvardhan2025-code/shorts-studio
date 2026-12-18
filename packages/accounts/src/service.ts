@@ -36,9 +36,16 @@ export async function getYoutubeAccessToken(d: Deps, accountId: string): Promise
   const a = await load(d, accountId)
   if (a.status !== 'connected' || !a.accessTokenEnc || !a.refreshTokenEnc) throw new ReconnectNeeded('YouTube needs to be reconnected')
   const now = d.now?.() ?? Date.now()
-  if (a.expiresAt && a.expiresAt - now > 60_000) return decrypt(a.accessTokenEnc, d.key)
+  // A token saved under another TOKEN_ENC_KEY (for example connected on a laptop, used on a server) cannot be read: ask to reconnect.
+  const read = async (enc: string) => {
+    try { return decrypt(enc, d.key) } catch {
+      await d.store.setStatus(a.id, 'reconnect_needed')
+      throw new ReconnectNeeded('The saved YouTube link cannot be read with this server\'s key')
+    }
+  }
+  if (a.expiresAt && a.expiresAt - now > 60_000) return read(a.accessTokenEnc)
   try {
-    const r = await refreshAccessToken(d.cfg, decrypt(a.refreshTokenEnc, d.key), d.f ?? fetch, now)
+    const r = await refreshAccessToken(d.cfg, await read(a.refreshTokenEnc), d.f ?? fetch, now)
     await d.store.updateTokens(a.id, { accessTokenEnc: encrypt(r.accessToken, d.key), expiresAt: r.expiresAt })
     return r.accessToken
   } catch (e) {
@@ -63,7 +70,8 @@ export async function refreshYoutubeInfo(d: Deps, accountId: string): Promise<St
 /** Revoke at Google, wipe our copy of the tokens. The account row and its profile are kept. */
 export async function disconnectYoutube(d: Deps, accountId: string): Promise<void> {
   const a = await d.store.get(accountId)
-  if (a?.refreshTokenEnc) await revokeToken(decrypt(a.refreshTokenEnc, d.key), d.f ?? fetch)
+  // Revoking at Google is best effort: a token that cannot be read (another key) or a failed call must not block disconnecting.
+  if (a?.refreshTokenEnc) { try { await revokeToken(decrypt(a.refreshTokenEnc, d.key), d.f ?? fetch) } catch { /* nothing to revoke */ } }
   if (a) await d.store.disconnect(accountId)
 }
 

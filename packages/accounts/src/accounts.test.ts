@@ -145,6 +145,16 @@ describe('disconnect', () => {
     expect(calls.some((c) => c.includes('/revoke'))).toBe(true)
     expect(first()).toMatchObject({ status: 'disconnected', accessTokenEnc: null, refreshTokenEnc: null })
   })
+  it('still disconnects when the saved token was made with another key', async () => {
+    const a = await linkYoutube('c', U, D({ f: fakeFetch(happy) }))
+    await disconnectYoutube(D({ key: newKey(), f: fakeFetch(() => ({ body: {} })) }), a.id)
+    expect(first()).toMatchObject({ status: 'disconnected', accessTokenEnc: null, refreshTokenEnc: null })
+  })
+  it('asks to reconnect, not a raw crypto error, when the key differs', async () => {
+    const a = await linkYoutube('c', U, D({ f: fakeFetch(happy) }))
+    await expect(getYoutubeAccessToken(D({ key: newKey() }), a.id)).rejects.toBeInstanceOf(ReconnectNeeded)
+    expect(first().status).toBe('reconnect_needed')
+  })
   it('relinking a disconnected channel reuses the same account', async () => {
     const a = await linkYoutube('c', U, D({ f: fakeFetch(happy) }))
     await disconnectYoutube(D({ f: fakeFetch(() => ({ body: {} })) }), a.id)
