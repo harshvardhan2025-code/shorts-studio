@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Crumb } from '../../../_components/Crumb'
 import { platformName, profileReady, type AccountView, type Profile } from '../../../_lib/types'
 
 interface Form { name: string; niche: string; audience: string; tone: string; language: string; keywords: string; banned: string; n: string; cadence: string }
@@ -106,52 +107,42 @@ export default function ProfilePage() {
   if (!acct || !form) return <div className="mute">Loading…</div>
   const set = (k: keyof Form, v: string) => setForm({ ...form, [k]: v })
   const bad = problem(form)?.field
-  const tag = (f: string) => auto.includes(f) ? <span className="pill plain">from {acct.platform}</span> : null
+  const help = (f: string, text: string) => <div className="help">{auto.includes(f) ? `From ${platformName(acct.platform)}` : text}</div>
   const ready = profileReady({ name: form.name, niche: form.niche })
   const label = status === 'saving' ? 'Saving…' : status === 'dirty' ? 'Unsaved changes…' : status === 'error' ? errText : 'All changes saved'
 
   return (
     <>
+      <Crumb>{acct.title} · Profile</Crumb>
       <div className="ph">
         <div><h1>Channel profile</h1>
-          <p>Filled in from your {platformName(acct.platform)} channel. Every run uses it to decide what to make. Changes save automatically.</p></div>
+          <p>Filled from your {platformName(acct.platform)} channel. Changes save automatically, or press Save profile.</p></div>
         <div className={'savebar ' + (status === 'saved' ? 'ok' : status === 'error' ? 'bad' : 'busy')} role="status"><span className="d" />{label}</div>
       </div>
 
       {flash && <div className={'banner ' + (flash.ok ? 'ok' : 'bad')}><span>{flash.text}</span><button className="x" onClick={() => setFlash(null)} aria-label="Dismiss">×</button></div>}
 
-      {acct.platform === 'youtube' && acct.status === 'connected' && (
-        <div className="card row" style={{ marginBottom: 16 }}>
-          <div><b>Fill in what your channel already says</b><div className="small mute">Reads your channel description and video titles. It only fills empty fields and never overwrites what you typed.</div></div>
-          <button className="btn secondary" onClick={() => autofill()} disabled={filling}>{filling && <span className="spin" />}Fill from YouTube again</button>
-        </div>)}
+      <div className="pgrid">
+        <div className="fcard"><label htmlFor="f-name">Channel name</label><input id="f-name" value={form.name} placeholder="Your channel's name" onChange={(e) => set('name', e.target.value)} />{help('name', 'Shown on the channel card')}</div>
+        <div className="fcard"><label htmlFor="f-niche">Niche (required)</label><textarea id="f-niche" rows={1} value={form.niche} placeholder="e.g. budget student cooking" onChange={(e) => set('niche', e.target.value.replace(/\n/g, ' '))} />{help('niche', 'The more specific, the better the topics')}</div>
+        <div className="fcard"><label htmlFor="f-lang">Language</label><select id="f-lang" value={form.language} onChange={(e) => set('language', e.target.value)}><option value="en">English</option><option value="hi">Hindi</option></select>{help('language', 'Scripts and voice use this')}</div>
+        <div className="fcard"><label htmlFor="f-aud">Audience</label><textarea id="f-aud" rows={1} value={form.audience} placeholder="e.g. college students in India" onChange={(e) => set('audience', e.target.value.replace(/\n/g, ' '))} />{help('audience', 'Who the shorts are for')}</div>
+        <div className="fcard"><label htmlFor="f-tone">Tone</label><input id="f-tone" value={form.tone} placeholder="e.g. friendly and funny" onChange={(e) => set('tone', e.target.value)} />{help('tone', 'Friendly is used if left empty')}</div>
+        <div className="fcard" style={bad === 'n' ? { borderColor: 'var(--bad)' } : undefined}><label htmlFor="f-n">Shorts per run</label><input id="f-n" type="number" min={1} max={10} value={form.n} onChange={(e) => set('n', e.target.value)} /><div className="help">Allowed: 1 to 10</div></div>
+        <div className="fcard" style={bad === 'cadence' ? { borderColor: 'var(--bad)' } : undefined}><label htmlFor="f-cad">Posts per week</label><input id="f-cad" type="number" min={0} max={21} value={form.cadence} placeholder="optional" onChange={(e) => set('cadence', e.target.value)} /><div className="help">Used to suggest posting times</div></div>
+        <div className="fcard"><label htmlFor="f-ban">Banned topics</label><textarea id="f-ban" rows={1} value={form.banned} placeholder="e.g. politics, medical advice" onChange={(e) => set('banned', e.target.value.replace(/\n/g, ' '))} /><div className="help">Comma separated. These are never picked</div></div>
+        <div className="fcard"><label htmlFor="f-kw">Keywords</label><textarea id="f-kw" rows={1} value={form.keywords} placeholder="comma separated, optional" onChange={(e) => set('keywords', e.target.value.replace(/\n/g, ' '))} />{help('keywords', 'Words to lean on when finding topics')}</div>
+      </div>
 
-      <div className="stack">
-        <div className="card">
-          <h2 className="sec-t">About the channel</h2>
-          <div className="grid g2">
-            <div className="field"><label>Channel name {tag('name')}</label><input value={form.name} placeholder="Your channel's name" onChange={(e) => set('name', e.target.value)} /></div>
-            <div className="field"><label>Niche {tag('niche')}</label><textarea rows={2} value={form.niche} placeholder="e.g. budget student cooking" onChange={(e) => set('niche', e.target.value.replace(/\n/g, ' '))} /><div className="help">Required. The more specific, the better the topics.</div></div>
-            <div className="field"><label>Audience {tag('audience')}</label><textarea rows={2} value={form.audience} placeholder="e.g. college students in India" onChange={(e) => set('audience', e.target.value.replace(/\n/g, ' '))} /></div>
-            <div className="field"><label>Tone {tag('tone')}</label><input value={form.tone} placeholder="e.g. friendly and funny" onChange={(e) => set('tone', e.target.value)} /><div className="help">Friendly is used if left empty.</div></div>
-            <div className="field"><label>Language {tag('language')}</label><select value={form.language} onChange={(e) => set('language', e.target.value)}><option value="en">English</option><option value="hi">Hindi</option></select></div>
-            <div className="field"><label>Keywords {tag('keywords')}</label><textarea rows={2} value={form.keywords} placeholder="comma separated, optional" onChange={(e) => set('keywords', e.target.value.replace(/\n/g, ' '))} /></div>
-          </div>
-        </div>
-
-        <div className="card">
-          <h2 className="sec-t">Runs</h2>
-          <div className="grid g2">
-            <div className="field"><label>Shorts per run</label><input type="number" min={1} max={10} value={form.n} style={bad === 'n' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('n', e.target.value)} /><div className="help">How many shorts each run makes (1 to 10).</div></div>
-            <div className="field"><label>Posts per week</label><input type="number" min={0} max={21} value={form.cadence} placeholder="optional" style={bad === 'cadence' ? { borderColor: 'var(--bad)' } : undefined} onChange={(e) => set('cadence', e.target.value)} /><div className="help">Used to suggest posting slots later.</div></div>
-          </div>
-          <div className="field" style={{ marginTop: 16 }}><label>Banned topics</label><textarea rows={2} value={form.banned} placeholder="e.g. politics, medical advice" onChange={(e) => set('banned', e.target.value.replace(/\n/g, ' '))} /><div className="help">Comma separated. These are never picked.</div></div>
-        </div>
-
-        <div className="row">
+      <div className="row" style={{ marginTop: 22 }}>
+        <span className="btns">
+          <button type="button" className="btn" disabled={status === 'saving'} onClick={() => void save(form)}>{status === 'saving' && <span className="spin" />}Save profile</button>
+          {acct.platform === 'youtube' && acct.status === 'connected' && <button type="button" className="btn secondary" onClick={() => autofill()} disabled={filling}>{filling && <span className="spin" />}Fill from YouTube again</button>}
+        </span>
+        <span className="btns">
           <span className="small mute">{ready ? 'Profile is ready to use.' : 'Add a name and niche to continue.'}</span>
-          {ready ? <Link className="btn" href={`/accounts/${id}/runs`}>Go to runs</Link> : <button className="btn" disabled>Go to runs</button>}
-        </div>
+          {ready ? <Link className="btn secondary" href={`/accounts/${id}/runs`}>Go to runs</Link> : <button className="btn secondary" disabled>Go to runs</button>}
+        </span>
       </div>
     </>
   )

@@ -39,14 +39,13 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
     window.location.assign('/welcome')
   }
 
-  const on = (href: string) => (href === '/' ? path === '/' || path.startsWith('/accounts') : path.startsWith(href)) ? 'on' : ''
+  const on = (href: string) => (href === '/' ? path === '/' || path.startsWith('/accounts') || path.startsWith('/calendar') : href === '/settings' ? path.startsWith('/settings') || path.startsWith('/usage') : path.startsWith(href)) ? 'on' : ''
   return (
     <header className="top"><div className="in">
       <Link href={user ? '/' : '/welcome'} className="brand">Shorts Studio</Link>
       {user && (
         <nav className="toplinks" aria-label="Main">
           <Link href="/" className={on('/')}>Home</Link>
-          <Link href="/calendar" className={on('/calendar')}>Calendar</Link>
           <Link href="/analytics" className={on('/analytics')}>Analytics</Link>
           <Link href="/settings" className={on('/settings')}>Settings</Link>
         </nav>)}
@@ -63,6 +62,7 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
             {menu && (
               <div className="pop">
                 <div className="who"><b>{user.name || 'Signed in'}</b><div className="tiny mute">{user.email}</div></div>
+                <Link href="/calendar">Calendar, all channels</Link>
                 <Link href="/settings">Settings</Link>
                 <Link href="/usage">Credits and usage</Link>
                 <button type="button" className="btn subtle sm" onClick={() => void logout()}>Log out</button>
@@ -76,12 +76,15 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
           <>
             <button type="button" className="btn secondary sm" onClick={() => void markRead()} style={{ marginBottom: 12 }}>Mark all read</button>
             {notes.map((n) => (
-              <div key={n.id} className="sub">
-                <div className="tiny mute">{when(n.createdAt)}{!n.readAt && <span className="pill" style={{ marginLeft: 8 }}>New</span>}</div>
-                <b>{n.title}</b>
-                {n.detail && <div className="small mute">{n.detail}</div>}
-                {/* API links (reconnect) need a full page load. */}
-                <a className="btn secondary sm" href={n.href} style={{ marginTop: 8 }}>{n.actionLabel}</a>
+              <div key={n.id} className="nrow">
+                <span className={'ndot' + (n.readAt ? ' off' : '')} role={n.readAt ? undefined : 'img'} aria-label={n.readAt ? undefined : 'New'} />
+                <div>
+                  <b>{n.title}</b>
+                  {n.detail && <div className="small mute">{n.detail}</div>}
+                  <div className="tiny mute" style={{ marginTop: 2 }}>{when(n.createdAt)}</div>
+                  {/* API links (reconnect) need a full page load. */}
+                  <a className="btn secondary sm" href={n.href} style={{ marginTop: 8 }}>{n.actionLabel}</a>
+                </div>
               </div>))}
           </>)}
       </Dialog>

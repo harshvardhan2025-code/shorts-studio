@@ -9,7 +9,7 @@ export async function runSetup(uid: string, account: AccountWithProfile): Promis
   const basic = !!(await basicWrapper(exploreOn()))
   const p = account.profile
   return {
-    accountId: account.id, defaultN: p.shortsPerRun, balance: (await creditBalance(sharedDb(), uid)) / 1e6,
+    accountId: account.id, channel: account.title, defaultN: p.shortsPerRun, balance: (await creditBalance(sharedDb(), uid)) / 1e6,
     perShort: basic ? basicEstimateUsd() : 0, runningId: runningRunId(account.id),
     blocked: account.status !== 'connected' ? 'Reconnect this channel first.' : !p.name.trim() || !p.niche.trim() ? 'Set up the channel profile first.' : undefined,
   }

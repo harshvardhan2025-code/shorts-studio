@@ -11,21 +11,32 @@ export function currentStep(v: RunView): Step {
   return v.shorts.some((s) => s.state === 'checking') ? 'checks' : 'generate'
 }
 
-/** Four steps with their state in words. `shown` is the step on screen; links only when `onPick` is given. */
+/** Four steps in one rounded bar, as in the design. Each says its state in words; clickable only when `onPick` is given. */
 export function Tracker({ view, shown, onPick }: { view: RunView; shown?: Step; onPick?: (s: Step) => void }) {
   const now = currentStep(view)
   const at = STEPS.indexOf(now)
+  const running = view.status === 'running'
   return (
-    <div className="tracker">
+    <div className="flow" role="list" aria-label="Flow progress">
       {STEPS.map((s, i) => {
-        const done = view.status === 'running' ? i < at : i < at
-        const word = done ? 'Done' : i === at ? (view.status === 'running' ? 'In progress' : view.status === 'failed' ? 'Stopped' : 'Your turn') : 'Waiting'
+        const done = i < at
+        const active = i === at
+        const word = done ? 'Done' : active ? (running ? 'In progress' : view.status === 'failed' ? 'Stopped' : 'Your turn') : 'Up next'
+        const body = (
+          <>
+            <span className="c" aria-hidden="true">
+              {done ? <svg width="13" height="13" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}
+            </span>
+            <span className="t"><b>{LABEL[s]}</b><small>{word}</small></span>
+          </>)
+        const cls = `stp ${done ? 'done' : active ? 'now' : 'next'}${(shown ?? now) === s && shown !== undefined && shown !== now ? ' viewing' : ''}`
         return (
-          <a key={s} role={onPick ? 'button' : undefined} tabIndex={onPick ? 0 : undefined} className={done ? 'done' : ''} aria-current={(shown ?? now) === s ? 'step' : undefined}
-            onClick={onPick ? () => onPick(s) : undefined} onKeyDown={onPick ? (e) => e.key === 'Enter' && onPick(s) : undefined} style={onPick ? { cursor: 'pointer' } : undefined}>
-            <span className="c">{done ? '✓' : i + 1}</span>
-            <span><b>{LABEL[s]}</b><small>{word}</small></span>
-          </a>)
+          <span key={s} className="slot" role="listitem" aria-current={(shown ?? now) === s ? 'step' : undefined}>
+            {i > 0 && <span className={`link ${i <= at ? 'on' : ''}`} aria-hidden="true" />}
+            {onPick
+              ? <button type="button" className={cls} onClick={() => onPick(s)}>{body}</button>
+              : <span className={cls}>{body}</span>}
+          </span>)
       })}
     </div>
   )

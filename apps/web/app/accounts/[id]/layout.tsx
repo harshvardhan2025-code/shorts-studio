@@ -13,7 +13,7 @@ export default async function AccountLayout({ children, params }: { children: Re
   return (
     <div className="shell">
       <aside className="side">
-        <div className="who"><b style={{ color: 'var(--ink)' }}>{a.title}</b><div className="tiny">{platformName(a.platform)}</div></div>
+        <div className="who">{a.title} · {platformName(a.platform)}</div>
         <Nav id={a.id} profileIncomplete={!profileReady(a.profile)} />
       </aside>
       <main>

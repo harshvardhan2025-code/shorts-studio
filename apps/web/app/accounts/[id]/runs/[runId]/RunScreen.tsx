@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { checkColumns, CHECK_COLUMNS } from '@shorts/core/publishing'
+import { Crumb } from '../../../../_components/Crumb'
 import { RunSetup, type RunSetupProps } from '../../../../_components/RunSetup'
 import { ScheduleList } from '../../../../_components/ScheduleList'
 import { ScriptPanel, type ScriptInfo } from '../../../../_components/ScriptPanel'
@@ -15,10 +16,22 @@ const PROGRESS: Record<string, string> = {
   visuals: 'Script and voice ready, making pictures', rendering: 'Putting the video together', checking: 'Checking the video',
   ready: 'Ready', needs_attention: 'Needs attention', failed: 'Could not be made', remaking: 'Being remade', not_made: 'Not made',
 }
+const HEAD: Record<Step, (v: RunView, running: boolean) => string> = {
+  discover: (v, running) => (v.topics.length ? `${plural(v.topics.length, 'topic')} found${v.topics.every((t) => t.picked) ? ', all picked' : ''}` : running ? 'Looking for topics' : 'No topics found'),
+  generate: (v, running) => (running ? `Making ${plural(v.planned, 'short')}` : `${plural(v.shorts.filter((s) => s.shortId).length, 'short')} made`),
+  checks: () => 'Automatic checks',
+  schedule: () => 'Schedule shorts from this run',
+}
+const SUB: Record<Step, (v: RunView) => string> = {
+  discover: () => 'Bars compare each topic with the best one in this run.',
+  generate: () => 'Each short gets a script, a voice, pictures and a render. You can leave this page; you are told when they are ready.',
+  checks: () => 'We run basic checks on every short: length, format, audio, captions and file. Every short is tested; one that fails is redone once, and if it fails twice it needs your attention.',
+  schedule: () => 'Pick when each checked short goes out. A short that needs attention can be fixed first.',
+}
 const FIT = { high: 'High', medium: 'Medium', low: 'Low' }
 const PCT = { high: 100, medium: 66, low: 33 }
 
-export function RunScreen({ initial, items, setup, connected }: { initial: RunView; items: LibItem[]; setup: RunSetupProps; connected: boolean }) {
+export function RunScreen({ initial, items, setup, connected, channel }: { initial: RunView; items: LibItem[]; setup: RunSetupProps; connected: boolean; channel: string }) {
   const router = useRouter()
   const [view, setView] = useState(initial)
   const [picked, setPicked] = useState<Step | null>(null)
@@ -48,16 +61,20 @@ export function RunScreen({ initial, items, setup, connected }: { initial: RunVi
 
   return (
     <>
+      <Crumb>Run {view.number} · {channel}</Crumb>
+      <Tracker view={view} shown={step} onPick={setPicked} />
       <div className="ph">
-        <div><h1>Run {view.number}</h1><p>{when(view.startedAt)} · {plural(view.planned, 'short')}{view.sample ? ' · sample run' : ''}{view.costUsd > 0 && !view.sample ? ` · ${credits(view.costUsd)} credits used` : ''}</p></div>
+        <div>
+          <h1>{HEAD[step](view, running)}</h1>
+          <p>{SUB[step](view)}</p>
+          <p className="tiny" style={{ margin: '6px 0 0' }}>Run {view.number} · {when(view.startedAt)} · {plural(view.planned, 'short')}{view.sample ? ' · sample run' : ''}{view.costUsd > 0 && !view.sample ? ` · ${credits(view.costUsd)} credits used` : ''}</p>
+        </div>
         {view.otherRuns.length > 1 && (
           <label className="field-sm"><span>Show run</span>
             <select value={view.id} onChange={(e) => router.push(`${base}/runs/${e.target.value}`)}>
               {view.otherRuns.map((r) => <option key={r.id} value={r.id}>Run {r.number}</option>)}
             </select></label>)}
       </div>
-
-      <Tracker view={view} shown={step} onPick={setPicked} />
 
       {!running && (view.stopped || view.error) && (
         <div className="banner bad">
@@ -104,7 +121,6 @@ export function RunScreen({ initial, items, setup, connected }: { initial: RunVi
 
       {step === 'checks' && (
         <>
-          <p className="small mute">Every short is tested. One that fails is redone once; if it fails twice it needs your attention.</p>
           <div className="tblwrap"><table>
             <thead><tr><th>Short</th>{CHECK_COLUMNS.map((c) => <th key={c.key}>{c.label}</th>)}<th>Result</th></tr></thead>
             <tbody>{view.shorts.map((s) => {

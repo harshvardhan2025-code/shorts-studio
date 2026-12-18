@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { creditBalance, listUserPosts, sharedDb } from '@shorts/db'
 import { accountsOf, currentUser } from '@/lib/accounts'
+import { Crumb } from '../_components/Crumb'
 import { platformName } from '../_lib/types'
 import { AccountDanger, NotifyToggles } from './SettingsForms'
 
@@ -13,8 +14,10 @@ export default async function Settings() {
   const waiting = posts.filter((p) => p.status === 'queued').length
   return (
     <main className="wrap">
+      <Crumb>Account</Crumb>
       <div className="ph"><div><h1>Settings</h1></div></div>
       <div className="stack">
+        <div className="grid g2">
         <div className="card">
           <h2 className="sec-t">Profile</h2>
           <dl className="kv"><dt>Name</dt><dd>{user.name || 'Not set'}</dd><dt>Email</dt><dd>{user.email}</dd><dt>Sign-in</dt><dd>Google. Email code: coming soon.</dd></dl>
@@ -34,9 +37,11 @@ export default async function Settings() {
           <h2 className="sec-t">Notifications</h2>
           <NotifyToggles ready={user.notifyPrefs.ready !== false} posted={user.notifyPrefs.posted !== false} />
         </div>
-        <div className="card line">
-          <div className="grow"><h2 className="sec-t" style={{ margin: 0 }}>Credits and usage</h2><div className="small mute">{(micros / 1e6).toFixed(2)} credits</div></div>
+        <div className="card">
+          <h2 className="sec-t">Credits and usage</h2>
+          <p className="mute" style={{ margin: '0 0 14px' }}>{(micros / 1e6).toFixed(2)} credits left</p>
           <Link className="btn secondary" href="/usage">See usage</Link>
+        </div>
         </div>
         <AccountDanger channels={accounts.map((a) => a.title)} waiting={waiting} credits={micros / 1e6} />
       </div>

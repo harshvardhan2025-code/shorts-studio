@@ -1,4 +1,5 @@
 import { accountsOf, currentUser } from '@/lib/accounts'
+import { Crumb } from '../_components/Crumb'
 import { CalendarView, type CalendarQuery } from '../_components/CalendarView'
 
 export const dynamic = 'force-dynamic'
@@ -7,7 +8,8 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
   const user = await currentUser()
   return (
     <main className="wrap">
-      <div className="ph"><div><h1>Calendar</h1><p>What is going out and what has been posted, across all channels.</p></div></div>
+      <Crumb>All channels</Crumb>
+      <div className="ph" style={{ marginBottom: 8 }}><div><h1>Calendar</h1></div></div>
       <CalendarView userId={user.id} accounts={await accountsOf(user.id)} base="/calendar" query={await searchParams} />
     </main>
   )

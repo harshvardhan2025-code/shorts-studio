@@ -6,7 +6,9 @@ const DAY = 86400_000
 const key = (d: Date) => d.toISOString().slice(0, 10)
 
 /** Views and posts for all channels, or one. Views are read from YouTube while the app runs. */
-export async function AnalyticsView({ userId, accounts, only }: { userId: string; accounts: AccountWithProfile[]; only?: string }) {
+export async function AnalyticsView({ userId, accounts, only, tab = 'overview' }: { userId: string; accounts: AccountWithProfile[]; only?: string; tab?: string }) {
+  const shortsTab = tab === 'shorts'
+  const here = only ? `/accounts/${only}/analytics` : '/analytics'
   const db = sharedDb()
   const [allPosts, readings] = await Promise.all([listUserPosts(db, userId), userMetrics(db, userId, new Date(0))])
   const posts = allPosts.filter((p) => p.status === 'published' && (!only || p.connectedAccountId === only))
@@ -43,40 +45,53 @@ export async function AnalyticsView({ userId, accounts, only }: { userId: string
 
   return (
     <>
-      {accounts.length > 1 && (
-        <nav className="tabs" aria-label="Channel" style={{ marginBottom: 18 }}>
-          <Link className="tab" href="/analytics" aria-current={only ? undefined : 'page'}>All channels</Link>
-          {accounts.map((a) => <Link key={a.id} className="tab" href={`/accounts/${a.id}/analytics`} aria-current={only === a.id ? 'page' : undefined}>{a.title}</Link>)}
-        </nav>)}
+      <div className="line pickrow" style={{ marginBottom: 14 }}>
+        {accounts.length > 1 && (
+          <nav className="tabs" aria-label="Channel" style={{ alignItems: 'center' }}>
+            <span className="small mute" style={{ marginRight: 6 }}>Showing</span>
+            <Link className="tab" href="/analytics" aria-current={only ? undefined : 'page'}>All channels</Link>
+            {accounts.map((a) => <Link key={a.id} className="tab" href={`/accounts/${a.id}/analytics`} aria-current={only === a.id ? 'page' : undefined}>{a.title}</Link>)}
+          </nav>)}
+        <span className="grow" />
+        <span className="small mute">Last 30 days</span>
+      </div>
+      <nav className="utabs" aria-label="Analytics view">
+        <Link href={here} aria-current={shortsTab ? undefined : 'page'}>Overview</Link>
+        <Link href={`${here}?tab=shorts`} aria-current={shortsTab ? 'page' : undefined}>Shorts</Link>
+      </nav>
 
       {posts.length === 0 ? (
         <div className="empty"><h3>No numbers yet</h3><p>Numbers appear about a day after your first short is posted.</p>
           {accounts[0] && <Link className="btn" href={`/accounts/${only ?? accounts[0].id}/shorts`}>Go to shorts</Link>}</div>
       ) : (
         <>
-          <div className="grid g4" style={{ marginBottom: 16 }}>
-            <div className="tile"><b>{fmt(total)}</b><span>views in 30 days{earlier > 0 ? ` · ${total >= earlier ? 'up' : 'down'} ${Math.round((Math.abs(total - earlier) / earlier) * 100)}%` : ''}</span></div>
-            <div className="tile"><b>{posted}</b><span>{posted === 1 ? 'short' : 'shorts'} posted in 30 days</span></div>
-            <div className="tile"><b>{best && latest(best.id) !== undefined ? fmt(latest(best.id)) : 'No data'}</b><span>best short{best ? `: ${best.title}` : ''}</span></div>
-            <div className="tile"><b>{only && measured >= 3 ? `${String(hours[0]![0]).padStart(2, '0')}:00` : 'Not yet'}</b><span>{only ? 'best posting time (needs 3 posts)' : 'best time: open one channel'}</span></div>
+          {!shortsTab && (<>
+          <div className="grid g3t" style={{ marginBottom: 16 }}>
+            <div className="tile">{earlier > 0 && <small className={total >= earlier ? 'delta up' : 'delta down'}>{total >= earlier ? '+' : '-'}{Math.round((Math.abs(total - earlier) / earlier) * 100)}% vs last period</small>}<b>{fmt(total)}</b><span>Views, 30 days</span></div>
+            <div className="tile"><b>{posted}</b><span>Shorts posted</span></div>
+            <div className="tile"><b>{best && latest(best.id) !== undefined ? best.title : 'No data'}</b><span>Best short{best && latest(best.id) !== undefined ? ` · ${fmt(latest(best.id))} views` : ''}</span></div>
           </div>
 
           <div className="card" style={{ marginBottom: 16 }}>
-            <h2 className="sec-t">Views per day, last 30 days</h2>
+            <h2 className="sec-t">Views per day</h2>
             <div className="chart" style={{ height: 208 }}>
               <div className="yref" style={{ bottom: 208 }}><span>{fmt(max)}</span></div>
               <div className="yref" style={{ bottom: 28 }}><span>0</span></div>
               <div className="bars" style={{ height: 180 }}>
                 {days.map((d) => (
                   <div key={d} className="col" title={`${day(d)}: ${gained.get(d) ?? 0} views`} aria-label={`${day(d)}: ${gained.get(d) ?? 0} views`}>
-                    <div className="stackbar" style={{ height: `${((gained.get(d) ?? 0) / max) * 100}%` }}><i style={{ background: '#8762ec', flexGrow: 1 }} /></div>
+                    <div className="stackbar" style={{ height: `${((gained.get(d) ?? 0) / max) * 100}%` }}><i className="gbar" style={{ flexGrow: 1 }} /></div>
                   </div>))}
               </div>
               <div className="xlabels">{days.map((d, i) => <span key={d}>{(29 - i) % 5 === 0 ? day(d) : ''}</span>)}</div>
             </div>
           </div>
 
-          <h2 className="head">Each short</h2>
+          <p className="small mute" style={{ margin: 0 }}>{accounts.length > 1 && !only ? `Combined for ${accounts.map((a) => a.title).join(' and ')}. Switch to one channel above to see its details.` : ''}{only && measured >= 3 ? ` Best posting time: ${String(hours[0]![0]).padStart(2, '0')}:00.` : ''}</p>
+          </>)}
+
+          {shortsTab && (<>
+          <h2 className="head" style={{ marginTop: 4 }}>Each short</h2>
           <div className="tblwrap"><table>
             <thead><tr><th>Short</th><th>Posted</th><th className="num">After 24 hours</th><th className="num">After 7 days</th><th className="num">Now</th><th>Watch time</th></tr></thead>
             <tbody>{[...posts].reverse().map((p) => (
@@ -90,6 +105,7 @@ export async function AnalyticsView({ userId, accounts, only }: { userId: string
               </tr>))}</tbody>
           </table></div>
           <p className="small mute">{plural(posts.length, 'short')} posted in all. Topics that work best: coming soon.</p>
+          </>)}
         </>)}
     </>
   )

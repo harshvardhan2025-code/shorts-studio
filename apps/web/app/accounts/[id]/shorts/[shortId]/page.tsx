@@ -20,7 +20,7 @@ export default async function ShortPage({ params }: { params: Promise<{ id: stri
     <>
       {(item.status === 'remaking' || item.post?.status === 'uploading') && <AutoRefresh />}
       <ShortScreen key={item.id} item={item} prevId={siblings[at - 1]?.id ?? null} nextId={siblings[at + 1]?.id ?? null}
-        connected={account.status === 'connected'} language={account.profile.language === 'hi' ? 'Hindi' : 'English'} />
+        connected={account.status === 'connected'} channel={account.title} total={siblings.length} position={at + 1} language={account.profile.language === 'hi' ? 'Hindi' : 'English'} />
     </>
   )
 }

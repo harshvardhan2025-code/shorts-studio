@@ -7,6 +7,7 @@ import { runSetup } from '@/lib/setup'
 import { AccountActions } from '../../_components/AccountActions'
 import { RunSetup } from '../../_components/RunSetup'
 import { AutoRefresh } from '../../_components/AutoRefresh'
+import { Crumb } from '../../_components/Crumb'
 import { Tracker } from '../../_components/Tracker'
 import { fmt, platformName, plural, profileReady, when } from '../../_lib/types'
 
@@ -31,13 +32,8 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
   return (
     <>
       {running && <AutoRefresh />}
-      <div className="ph">
-        <div><h1>{a.title}</h1><p>{platformName(a.platform)}{a.handle ? ` · ${a.handle}` : ''}</p></div>
-        <div className="btns">
-          {!ready && <Link className="btn secondary" href={`${base}/profile`}>Set up profile</Link>}
-          <RunSetup {...setup} />
-        </div>
-      </div>
+      <Crumb>{a.title} · {platformName(a.platform)}</Crumb>
+      <div className="ph"><div><h1>Overview</h1></div></div>
 
       {running && (
         <div className="card" style={{ marginBottom: 20 }}>
@@ -50,18 +46,30 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
         </div>)}
 
       <div className="grid g3" style={{ marginBottom: 20 }}>
-        <div className="tile"><b>{fmt(a.info.subscribers)}</b><span>subscribers</span></div>
-        <div className="tile"><b>{readyCount}</b><span>{readyCount === 1 ? 'short' : 'shorts'} ready</span></div>
-        <div className="tile"><b>{ready ? 'Ready' : 'Needs setup'}</b><span>profile</span></div>
+        <div className="tile"><b>{fmt(a.info.subscribers)}</b><span>Subscribers</span></div>
+        <div className="tile"><b>{readyCount}</b><span>Shorts ready</span></div>
+        <div className="tile"><b>{ready ? 'Ready' : 'Set up needed'}</b><span>Profile</span></div>
       </div>
 
-      <div className="grid g2" style={{ alignItems: 'start' }}>
+      <div className="grid" style={{ gridTemplateColumns: '1fr' }}>
         <div className="card">
           <h2 className="sec-t">Next steps</h2>
           <ul className="steps">
-            {steps.map((s) => <li key={s.t} className={s.done ? 'done' : ''}><span className="b">{s.done ? 'Done' : 'To do'}</span><span>{s.t}</span></li>)}
+            {steps.map((s) => (
+              <li key={s.t} className={s.done ? 'done' : ''}>
+                <span className="ck" aria-hidden="true">{s.done && <svg width="10" height="10" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
+                <span>{s.t}<span className="sr">{s.done ? ', done' : ', to do'}</span></span>
+              </li>))}
           </ul>
         </div>
+      </div>
+
+      <div className="btns" style={{ margin: '18px 0 24px' }}>
+        {!ready && <Link className="btn" href={`${base}/profile`}>Set up profile</Link>}
+        <RunSetup {...setup} quiet={!ready} />
+      </div>
+
+      <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card">
           <h2 className="sec-t">Channel</h2>
           <dl className="kv">
@@ -72,11 +80,10 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           </dl>
           {a.status === 'connected' && <a className="btn secondary sm" href={`/api/accounts/${a.id}/report`} download style={{ marginTop: 14 }}>Download channel report (PDF)</a>}
         </div>
-      </div>
-
-      <div className="card" style={{ marginTop: 20 }}>
-        <h2 className="sec-t">Channel connection</h2>
-        <AccountActions id={a.id} title={a.title} platform={a.platform} status={a.status} />
+        <div className="card">
+          <h2 className="sec-t">Channel connection</h2>
+          <AccountActions id={a.id} title={a.title} platform={a.platform} status={a.status} />
+        </div>
       </div>
     </>
   )

@@ -35,40 +35,45 @@ export async function CalendarView({ userId, accounts, only, base, query }: {
   const today = key(new Date())
   const anything = posts.some((p) => days.some((d) => key(d) === key(p.publishAt)))
 
+  const clock = (d: Date) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`
+  const tone = (st: string) => (st === 'published' ? 'ok' : st === 'failed' || st === 'deleted_on_platform' ? 'bad' : 'sch')
+
   return (
     <>
-      <div className="line" style={{ marginBottom: 14 }}>
-        <h2 className="grow" style={{ fontSize: 18 }}>{title}</h2>
-        <div className="tabs">
-          <Link className="tab" aria-current={week ? undefined : 'page'} href={link(anchor, 'month')}>Month</Link>
-          <Link className="tab" aria-current={week ? 'page' : undefined} href={link(anchor, 'week')}>Week</Link>
-        </div>
+      <div className="line calhead">
+        <h2 style={{ fontSize: 24 }}>{title}</h2>
         <div className="btns">
           <Link className="btn secondary sm" href={link(prev)}>‹ Prev</Link>
-          <Link className="btn secondary sm" href={link(new Date())}>Today</Link>
           <Link className="btn secondary sm" href={link(next)}>Next ›</Link>
+          <Link className="btn secondary sm" href={link(new Date())}>Today</Link>
+        </div>
+        <span className="grow" />
+        <div className="seg" role="group" aria-label="View">
+          <Link aria-current={week ? undefined : 'page'} href={link(anchor, 'month')}>Month</Link>
+          <Link aria-current={week ? 'page' : undefined} href={link(anchor, 'week')}>Week</Link>
         </div>
       </div>
-      {!only && accounts.length > 1 && (
-        <div className="legend" style={{ marginBottom: 12 }}>{accounts.map((a) => <span key={a.id}><i style={{ background: color(a.id) }} />{a.title}</span>)}</div>)}
-      {!anything && (
-        <div className="empty" style={{ marginBottom: 14 }}>
-          <h3>Nothing scheduled {week ? 'this week' : 'this month'}</h3><p>Scheduled and posted shorts show on their day.</p>
-          {accounts[0] && <Link className="btn" href={`/accounts/${only ?? accounts[0].id}/shorts`}>See ready shorts</Link>}
-        </div>)}
+      <div className="line" style={{ marginBottom: 14 }}>
+        <div className="legend grow">{!only && accounts.length > 1 && accounts.map((a) => <span key={a.id}><i style={{ background: color(a.id) }} />{a.title}</span>)}</div>
+        <div className="btns" style={{ gap: 8 }}>
+          <span className="pill sky plain-chip">Posted</span><span className="pill plain-chip">Scheduled</span><span className="pill bad plain-chip">Needs attention</span>
+        </div>
+      </div>
+      {!anything && <p className="small mute" style={{ margin: '0 0 12px' }}>Nothing scheduled {week ? 'this week' : 'this month'}. Scheduled and posted shorts show on their day. {accounts[0] && <Link href={`/accounts/${only ?? accounts[0].id}/shorts`}>See ready shorts</Link>}</p>}
       <div className="cal">
         {DOW.map((d) => <div key={d} className="dow">{d}</div>)}
         {days.map((d) => {
           const mine = posts.filter((p) => key(p.publishAt) === key(d))
           const out = !week && d.getMonth() !== anchor.getMonth()
+          const isToday = key(d) === today
           return (
-            <div key={key(d)} className={['day', out && 'out', key(d) === today && 'today', !mine.length && 'none'].filter(Boolean).join(' ')}>
-              <span className="mute">{d.getDate()}{key(d) === today ? ' · Today' : ''}</span>
+            <div key={key(d)} className={['day', out && 'out', isToday && 'today', !mine.length && 'none'].filter(Boolean).join(' ')}>
+              {!out && <span className="dn">{isToday ? <span className="now" aria-label={`${d.getDate()}, today`}>{d.getDate()}</span> : d.getDate()}</span>}
               {mine.map((p) => (
-                <Link key={p.id} className="ev" style={{ ['--c' as string]: color(p.connectedAccountId) }}
+                <Link key={p.id} className={`ev ${tone(p.status)}`} style={{ ['--c' as string]: color(p.connectedAccountId) }}
                   href={p.generatedShortId ? `/accounts/${p.connectedAccountId}/shorts/${p.generatedShortId}` : `/accounts/${p.connectedAccountId}/shorts`}>
-                  <b>{p.publishAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {WORD[p.status]}</b>
-                  {p.title}{!only && accounts.length > 1 && <span className="sr">, {p.accountTitle}</span>}
+                  <small>{WORD[p.status]}</small>
+                  <b>{clock(p.publishAt)}</b> {only ? p.title : p.accountTitle}
                 </Link>))}
             </div>)
         })}

@@ -14,5 +14,5 @@ export default async function Run({ params }: { params: Promise<{ id: string; ru
   const view = await runView(account.id, runId)
   if (!view) notFound()
   const [items, setup] = await Promise.all([library(account), runSetup(uid, account)])
-  return <RunScreen key={runId} initial={view} items={items.filter((i) => i.runId === runId)} setup={setup} connected={account.status === 'connected'} />
+  return <RunScreen key={runId} initial={view} items={items.filter((i) => i.runId === runId)} setup={setup} connected={account.status === 'connected'} channel={account.title} />
 }

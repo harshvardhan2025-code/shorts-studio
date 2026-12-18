@@ -30,6 +30,7 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | In-memory run store in the web app (lost on restart) | Step 3 | Fine for a prototype; Postgres arrives with scheduling | Task 7 |
 | Web run polling every 1.5 s, no Realtime | R-06 | Simplest; works | Before beta |
 | Tailwind/shadcn | Step 5, 9 | Plain CSS with design tokens (Holo light and dark) | If the UI grows much further |
+| Design deviations kept on purpose: Welcome has no Pricing / How it works links (no such pages); Analytics "Last 30 days" is a label, not a dropdown (30 days is the only range); all-channel Calendar is in the avatar menu, not the top bar; Usage chart colours keep the contrast-checked set instead of the pastel ones; Watch screen has no Change platforms button (YouTube only); Run schedule step has no Post now (use the Shorts page) | UI design pass | Each would be a dead control or lower contrast today | When those pages / ranges / platforms exist |
 | Pipeline runs inside the Next.js server process, not a separate worker | LLD | Quick; move to apps/worker with pg-boss | Task 7 |
 | AES-256-GCM (node:crypto) for tokens instead of libsodium secretbox | R-15 | Same strength, no extra dependency; dev key auto-generated in data/ | Before real users (move key to a secret store) |
 | YouTube Testing mode: link expires every 7 days; unaudited uploads are forced private | R-01, R-12 | Avoids verification/audit wait; reconnect flow handles expiry | Before other creators use it |

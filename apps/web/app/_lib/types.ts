@@ -53,9 +53,17 @@ export const fmt = (n?: number) => (n === undefined ? 'hidden' : n >= 1e6 ? (n /
 export const platformName = (p: string) => (p === 'youtube' ? 'YouTube' : 'Instagram')
 export const profileReady = (p: { name: string; niche: string }) => !!p.name.trim() && !!p.niche.trim()
 // Written out by hand: Node and the browser punctuate toLocaleString differently, which breaks hydration.
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const day = (iso: string) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}` }
-export const when = (iso: string) => { const d = new Date(iso); return `${DAYS[d.getDay()]} ${day(iso)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+/** "Dec 15, 6:00 PM", or "Today, 6:02 AM" and "Tomorrow, 6:02 AM" for the next two days, as in the design. */
+export const when = (iso: string) => {
+  const d = new Date(iso)
+  const h = d.getHours() % 12 || 12
+  const t = `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((start(d) - start(new Date())) / 86_400_000)
+  const lead = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : `${MONTHS[d.getMonth()]} ${d.getDate()}`
+  return `${lead}, ${t}`
+}
 export const credits = (usd: number, digits = 2) => usd.toFixed(digits)
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -1,7 +1,9 @@
 'use client'
 import { Fragment, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Crumb } from '../_components/Crumb'
 import { Dialog, Spin } from '../_components/ui'
+import { plural } from '../_lib/types'
 import { BASIC_SHORT_CREDITS, PRO_SHORT_CREDITS } from '@shorts/core/publishing'
 
 interface Report {
@@ -19,13 +21,15 @@ interface Acct { id: string; title: string }
 
 /** 1 credit = $1. Single calls cost fractions of a cent, so show 4 decimals. */
 const cr = (micros: number) => (micros / 1e6).toFixed(4)
+/** The headline cards: 3 decimals under 1 credit, 2 above, as in the design. */
+const crCard = (micros: number) => (micros / 1e6).toFixed(micros < 1e6 ? 3 : 2)
 
 // Chart groups, in fixed order. Colours: validated categorical slots 1-4 (dark) against the card surface.
 const GROUPS = [
-  { key: 'writing', label: 'Topics & scripts', color: '#8762ec', steps: ['discover', 'script', 'policy'] },
+  { key: 'writing', label: 'Topics and scripts', color: '#8762ec', steps: ['discover', 'script', 'policy'] },
   { key: 'voice', label: 'Voice', color: '#dd4f8f', steps: ['voice'] },
   { key: 'timings', label: 'Caption timings', color: '#14a39c', steps: ['timings'] },
-  { key: 'image', label: 'Pictures', color: '#d28e05', steps: ['image', 'render'] },
+  { key: 'image', label: 'Pictures and clips', color: '#d28e05', steps: ['image', 'render'] },
 ] as const
 const groupOf = (step: string) => GROUPS.find((g) => (g.steps as readonly string[]).includes(step)) ?? GROUPS[0]
 
@@ -168,53 +172,52 @@ export default function UsagePage() {
 
   return (
     <main className="wrap">
+      <Crumb>Account</Crumb>
       <div className="ph">
         <div><h1>Credits and usage</h1>
-          <p>You pay only for what is made. 1 credit = $1, and each AI call is taken at its real cost, including calls for shorts that did not finish.</p></div>
+          <p>1 credit = $1. Each AI call is taken from your credits at its real cost, including calls for shorts that did not finish.</p></div>
         <button type="button" className="btn" onClick={() => setBuy(true)}>Add credits</button>
       </div>
 
       {error && <div className="banner bad"><span>{error}</span></div>}
       {report && balance <= 0 && <div className="banner warn"><span>Your balance is {cr(balance)} credits. Runs that use paid models are blocked until you add credits.</span></div>}
 
-      <div className="row" style={{ marginBottom: 16, justifyContent: 'flex-start' }}>
-        <label className="field-sm" style={{ minWidth: 220 }}><span>Channel</span>
-          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">All channels</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-          </select>
-        </label>
-        <div className="field-sm"><span>Period</span>
-          <div className="tabs">{[7, 30, 90].map((d) => <button key={d} className={'tab ' + (days === d ? 'on' : '')} onClick={() => setDays(d)}>{d} days</button>)}</div>
-        </div>
-      </div>
-
-      <div className="grid g4" style={{ marginBottom: 16 }}>
-        <div className="tile"><b>{usd.toFixed(2)}</b><span>Balance. Enough for about {enough(BASIC_SHORT_CREDITS)} Basic shorts{enough(PRO_SHORT_CREDITS.min) > 0 ? ` or up to ${enough(PRO_SHORT_CREDITS.min)} Pro (coming soon)` : ''}.</span></div>
-        <div className="tile"><b>{cr(report?.spent.todayMicros ?? 0)}</b><span>Today · {report?.shorts.today ?? 0} shorts</span></div>
-        <div className="tile"><b>{cr(report?.spent.d7Micros ?? 0)}</b><span>Last 7 days · {report?.shorts.d7 ?? 0} shorts</span></div>
-        <div className="tile"><b>{cr(report?.spent.d30Micros ?? 0)}</b><span>Last 30 days · {report?.shorts.d30 ?? 0} shorts</span></div>
+      <div className="ustats" style={{ marginBottom: 16 }}>
+        <div className="tile st bal"><span>Balance</span><div><b className="gtext">{usd.toFixed(2)}</b> <em>credits</em></div><small>Enough for about <b>{enough(BASIC_SHORT_CREDITS)}</b> Basic shorts{enough(PRO_SHORT_CREDITS.min) > 0 ? <> or up to <b>{enough(PRO_SHORT_CREDITS.min)}</b> Pro (coming soon)</> : null}</small></div>
+        <div className="tile st"><span>Today</span><b>{crCard(report?.spent.todayMicros ?? 0)}</b><small>{plural(report?.shorts.today ?? 0, 'short')}</small></div>
+        <div className="tile st"><span>Last 7 days</span><b>{crCard(report?.spent.d7Micros ?? 0)}</b><small>{plural(report?.shorts.d7 ?? 0, 'short')}</small></div>
+        <div className="tile st"><span>Last 30 days</span><b>{crCard(report?.spent.d30Micros ?? 0)}</b><small>{plural(report?.shorts.d30 ?? 0, 'short')}</small></div>
       </div>
 
       <section className="card" style={{ marginBottom: 16 }}>
-        <h2 className="sec-t">Credits used per day</h2>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <h2 className="sec-t" style={{ margin: 0 }}>Credits used per day</h2>
+          <div className="btns">
+            {accounts.length > 1 && (
+              <select className="runsel" value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Channel">
+                <option value="">All channels</option>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+              </select>)}
+            <div className="seg" role="group" aria-label="Period">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}</div>
+          </div>
+        </div>
         {report ? <SpendChart report={report} days={days} /> : <p className="mute small">Loading…</p>}
       </section>
 
       <div className="grid g2" style={{ marginBottom: 16, alignItems: 'start' }}>
         <section className="card">
-          <h2 className="sec-t">Where your credits went</h2>
-          <p className="small mute">Last {days} days</p>
-          {spentAll === 0 ? <p className="small mute">No spend in this period.</p> : spentBy.map((g) => (
-            <div key={g.key} className="stat" style={{ marginBottom: 12 }}>
-              <div><span>{g.label}</span><b>{cr(g.micros)} · {Math.round((g.micros / spentAll) * 100)}%</b></div>
-              <div className="bar"><i style={{ width: `${(g.micros / spentAll) * 100}%`, background: g.color }} /></div>
+          <div className="row" style={{ marginBottom: 14 }}><h2 className="sec-t" style={{ margin: 0 }}>Where your credits went</h2><span className="small mute">Last {days} days{spentAll > 0 ? ` · ${crCard(spentAll)}` : ''}</span></div>
+          {spentAll === 0 ? <p className="small mute">No spend in this period.</p> : [...spentBy].sort((a, b) => b.micros - a.micros).map((g) => (
+            <div key={g.key} className="went">
+              <span>{g.label}</span>
+              <div className="bar" style={{ marginTop: 0 }}><i style={{ width: `${(g.micros / spentAll) * 100}%`, background: g.color }} /></div>
+              <span className="num"><b>{crCard(g.micros)}</b> · {Math.round((g.micros / spentAll) * 100)}%</span>
             </div>))}
         </section>
         <section className="card">
-          <h2 className="sec-t">What a short costs</h2>
-          <dl className="kv"><dt>Basic</dt><dd>About {BASIC_SHORT_CREDITS} credits</dd><dt>Pro</dt><dd>{PRO_SHORT_CREDITS.min} to {PRO_SHORT_CREDITS.max} credits (coming soon)</dd></dl>
-          <button type="button" className="btn secondary" style={{ marginTop: 16 }} disabled={!report?.byDay.length} onClick={downloadCsv}>Download CSV</button>
+          <div className="row" style={{ marginBottom: 6 }}><h2 className="sec-t" style={{ margin: 0 }}>What a short costs</h2><button type="button" className="btn secondary sm" disabled={!report?.byDay.length} onClick={downloadCsv}>Download CSV</button></div>
+          <div className="costrow"><div><b>Basic</b><div className="small mute">AI voice, a picture per scene, captions</div></div><span className="pill">~{BASIC_SHORT_CREDITS} credits</span></div>
+          <div className="costrow"><div><b>Pro</b> <span className="tiny mute">Coming soon</span><div className="small mute">Real AI video clips</div></div><span className="pill plain dashed">{PRO_SHORT_CREDITS.min}–{PRO_SHORT_CREDITS.max} credits</span></div>
         </section>
       </div>
 

@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { checkColumns } from '@shorts/core/publishing'
+import { Crumb } from '../../../../_components/Crumb'
 import { PostNowBody, toLocalInput } from '../../../../_components/ScheduleList'
 import { ScriptPanel, type ScriptInfo } from '../../../../_components/ScriptPanel'
 import { Dialog, Spin, useAction } from '../../../../_components/ui'
@@ -10,7 +11,7 @@ import { when, type LibItem } from '../../../../_lib/types'
 const CHIPS = ['Louder voice', 'Slower voice', 'Change the pictures', 'Stronger first line', 'Shorter']
 type Ask = 'schedule' | 'now' | 'cancel' | 'discard' | null
 
-export function ShortScreen({ item, prevId, nextId, connected, language }: { item: LibItem; prevId: string | null; nextId: string | null; connected: boolean; language: string }) {
+export function ShortScreen({ item, prevId, nextId, connected, language, channel, total, position }: { item: LibItem; prevId: string | null; nextId: string | null; connected: boolean; language: string; channel: string; total: number; position: number }) {
   const { busy, error, run, router, setError } = useAction()
   const [ask, setAsk] = useState<Ask>(null)
   const [script, setScript] = useState<ScriptInfo | null>(null)
@@ -39,15 +40,20 @@ export function ShortScreen({ item, prevId, nextId, connected, language }: { ite
     if (r.ok) router.push(`${base}/shorts`)
   }
 
+  const heading = item.status === 'ready' ? 'Watch and choose' : item.status === 'scheduled' ? 'Scheduled short' : item.status === 'published' ? 'Posted short' : 'Short'
+  const tag = item.status === 'ready' ? (item.runNumber ? `Run ${item.runNumber}` : 'Ready') : item.status === 'scheduled' ? 'Scheduled' : item.status === 'published' ? 'Posted' : item.label
+  const nav = (
+    <span className="btns">
+      {prevId && <Link className="btn secondary sm" href={`${base}/shorts/${prevId}`}>‹ Previous short</Link>}
+      {nextId && <Link className="btn secondary sm" href={`${base}/shorts/${nextId}`}>Next short ›</Link>}
+    </span>)
+
   return (
     <>
-      <div className="ph">
-        <div><Link className="small" href={`${base}/shorts`}>‹ All shorts</Link><h1>{item.title}</h1>
-          <p>{item.runNumber ? <Link href={`${base}/runs/${item.runId}`}>Run {item.runNumber}</Link> : 'Earlier run'} · made {when(item.createdAt)}</p></div>
-        <div className="btns">
-          {prevId && <Link className="btn secondary sm" href={`${base}/shorts/${prevId}`}>‹ Previous short</Link>}
-          {nextId && <Link className="btn secondary sm" href={`${base}/shorts/${nextId}`}>Next short ›</Link>}
-        </div>
+      <Crumb><Link href={`${base}/shorts`} style={{ color: 'inherit' }}>{channel} · Shorts</Link> · {tag}</Crumb>
+      <div className="ph" style={{ marginBottom: 16 }}>
+        <div><h1>{heading}</h1></div>
+        {item.status !== 'ready' && nav}
       </div>
 
       {error && !ask && <div className="banner bad">{error}</div>}
@@ -63,38 +69,49 @@ export function ShortScreen({ item, prevId, nextId, connected, language }: { ite
         </div>
 
         <div className="stack">
-          <div className="card">
-            <div className="btns" style={{ marginBottom: 12 }}>
-              <span className={'pill ' + item.tone}>{item.label}</span>
-              {item.sample && <span className="pill plain">Sample</span>}
-              {item.aiGenerated && <span className="pill plain">AI disclosure on</span>}
-            </div>
-            <h2 className="sec-t">Checks</h2>
-            <div className="btns">
-              {columns.map((c) => c.result && <span key={c.key} className={'pill ' + (c.result.level === 'fail' ? 'bad' : 'ok')}>{c.label}: {c.result.level === 'fail' ? c.result.detail : 'Pass'}</span>)}
-              {others.map((c) => <span key={c.check} className="pill bad">{c.detail}</span>)}
+          <div>
+            <div className="btns" style={{ gap: 12 }}><h2 style={{ fontSize: 22 }}>{item.title}</h2><span className={'pill dot ' + item.tone}>{item.label}</span></div>
+            <div className="small mute" style={{ marginTop: 6 }}>{item.runNumber ? <Link href={`${base}/runs/${item.runId}`} style={{ color: 'inherit' }}>Run {item.runNumber}</Link> : 'Earlier run'} · made {when(item.createdAt)}{item.sample ? ' · Sample' : ''}{item.aiGenerated ? ' · AI disclosure on' : ''}</div>
+          </div>
+          <div className="grid g2" style={{ alignItems: 'stretch' }}>
+            <div className="card">
+              <h2 className="sec-t">Checks</h2>
+              <ul className="checklist">
+                {columns.map((c) => c.result && (
+                  <li key={c.key}><span className={'ck ' + (c.result.level === 'fail' ? 'bad' : 'ok')} aria-hidden="true">{c.result.level === 'fail' ? '!' : '✓'}</span><span>{c.label}</span><b className={c.result.level === 'fail' ? 'f' : ''}>{c.result.level === 'fail' ? c.result.detail : 'Pass'}</b></li>))}
+                {others.map((c) => <li key={c.check}><span className="ck bad" aria-hidden="true">!</span><span>{c.detail}</span><b className="f">Blocked</b></li>)}
+              </ul>
               {item.checks.length === 0 && <span className="small mute">This short was not checked.</span>}
             </div>
-            <div className="sub" style={{ marginTop: 14, marginBottom: 0 }}>
-              <div className="tiny mute">Hook</div><b>{item.hook || 'No script'}</b>
-              <div><button type="button" className="btn secondary sm" style={{ marginTop: 8 }} disabled={!item.script}
-                onClick={() => setScript({ title: item.title, script: item.script, durationS: item.durationS, language, status: item.label })}>See full script</button></div>
+            <div className="card">
+              <h2 className="sec-t">Caption</h2>
+              <p className="small" style={{ margin: '0 0 12px' }}>{item.description} {item.hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}</p>
+              <h2 className="sec-t">Script</h2>
+              <p className="small" style={{ margin: '0 0 10px' }}>Hook: {item.hook || 'No script'}</p>
+              <button type="button" className="btn secondary sm" disabled={!item.script}
+                onClick={() => setScript({ title: item.title, script: item.script, durationS: item.durationS, language, status: item.label })}>See full script</button>
             </div>
-            <p className="small mute" style={{ marginBottom: 0 }}>{item.description} {item.hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}</p>
           </div>
 
           {item.status === 'ready' && (
             <div className="card">
               <h2 className="sec-t">When and where</h2>
-              <div className="line">
-                <label className="field-sm grow"><span>Publish time (next free slot)</span><input type="datetime-local" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-                <span className="pill plain">YouTube</span><span className="pill plain">Instagram: coming soon</span>
+              <dl className="kv2">
+                <dt>Platforms</dt><dd>YouTube <span className="mute">· Instagram coming soon</span></dd>
+                <dt>Time</dt><dd><input type="datetime-local" value={time} aria-label="Publish time (next free slot)" onChange={(e) => setTime(e.target.value)} style={{ width: 'auto' }} /> <span className="small mute">{time ? `${when(new Date(time).toISOString())} (next free slot)` : ''}</span></dd>
+              </dl>
+            </div>)}
+          {item.status === 'ready' && (
+            <div>
+              <div className="row">
+                <span className="btns">
+                  <button type="button" className="btn" disabled={!connected || !time || !item.videoFile} onClick={() => open('schedule')}>Schedule this short</button>
+                  <button type="button" className="btn secondary" disabled={!connected || !item.videoFile} onClick={() => open('now')}>Post now</button>
+                  <button type="button" className="btn danger" onClick={() => open('discard')}>Discard</button>
+                </span>
+                {nav}
               </div>
-              <div className="btns" style={{ marginTop: 16 }}>
-                <button type="button" className="btn" disabled={!connected || !time || !item.videoFile} onClick={() => open('schedule')}>Schedule this short</button>
-                <button type="button" className="btn secondary" disabled={!connected || !item.videoFile} onClick={() => open('now')}>Post now</button>
-                <button type="button" className="btn danger" onClick={() => open('discard')}>Discard</button>
-              </div>
+              <p className="small mute" style={{ margin: '10px 0 0' }}>Schedule and Post now ask you to confirm first.{total > 1 ? ` Short ${position} of ${total} from ${item.runNumber ? `Run ${item.runNumber}` : 'this run'}.` : ''}</p>
             </div>)}
 
           {item.status === 'scheduled' && post && (

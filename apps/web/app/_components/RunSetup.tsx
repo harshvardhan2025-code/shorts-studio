@@ -7,6 +7,8 @@ import { plural } from '../_lib/types'
 
 export interface RunSetupProps {
   accountId: string
+  /** The channel the run is for, shown in the dialog. */
+  channel?: string
   defaultN: number
   /** Credits in dollars. */
   balance: number
@@ -16,9 +18,11 @@ export interface RunSetupProps {
   /** Why a run cannot start at all, e.g. the profile is empty or the channel is not connected. */
   blocked?: string
   label?: string
+  /** Outlined instead of filled, when another button on the page is the main action. */
+  quiet?: boolean
 }
 
-export function RunSetup({ accountId, defaultN, balance, perShort, runningId, blocked, label = 'Run flow' }: RunSetupProps) {
+export function RunSetup({ accountId, channel, defaultN, balance, perShort, runningId, blocked, label = 'Run flow', quiet }: RunSetupProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [info, setInfo] = useState(false)
@@ -41,8 +45,8 @@ export function RunSetup({ accountId, defaultN, balance, perShort, runningId, bl
   if (runningId) return <button type="button" className="btn" disabled>{label}: a run is in progress</button>
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)} disabled={!!blocked} title={blocked}>{label}</button>
-      <Dialog open={open} onClose={close} title={short ? 'Not enough credits' : 'Set up this run'}>
+      <button type="button" className={quiet ? 'btn secondary' : 'btn'} onClick={() => setOpen(true)} disabled={!!blocked} title={blocked}>{label}</button>
+      <Dialog open={open} onClose={close} title={short ? 'Not enough credits' : <><span className="eb">New run{channel ? ` · ${channel}` : ''}</span>Set up this run</>}>
         {short ? (
           <>
             <p>The run was not started and nothing was charged.</p>
@@ -55,27 +59,29 @@ export function RunSetup({ accountId, defaultN, balance, perShort, runningId, bl
           </>
         ) : (
           <>
-            <div className="sub line">
-              <b className="grow">Shorts in this run</b>
+            <p className="small mute" style={{ margin: '0 0 16px' }}>Pick how many shorts to make and how many of them are Pro. You see the cost before anything starts.</p>
+            <div className="line" style={{ marginBottom: 16 }}>
+              <div className="grow"><b>Shorts in this run</b><div className="tiny mute">Your profile default is {defaultN}. Up to 10.</div></div>
               <span className="stepper-n">
                 <button type="button" className="btn secondary sm" onClick={() => setN(Math.max(1, n - 1))} disabled={n <= 1} aria-label="One short fewer">−</button>
                 <output>{n}</output>
                 <button type="button" className="btn secondary sm" onClick={() => setN(Math.min(10, n + 1))} disabled={n >= 10} aria-label="One short more">+</button>
               </span>
             </div>
-            <div className="sub">
-              <div className="line"><b className="grow">How many are Pro? <span className="pill plain">Coming soon</span></b>
-                <button type="button" className="btn subtle sm" onClick={() => setInfo(true)}>ⓘ Basic vs Pro</button></div>
+            <div style={{ marginBottom: 16 }}>
+              <div className="line" style={{ gap: 8 }}><b>How many are Pro?</b>
+                <button type="button" className="pill" style={{ cursor: 'pointer' }} onClick={() => setInfo(true)}>ⓘ Basic vs Pro</button><span className="pill plain">Coming soon</span>
+                <span className="grow" style={{ textAlign: 'right', fontWeight: 700 }}>{n} Basic · 0 Pro</span></div>
+              <div className="tiny mute">Pro is not available yet, so every short is Basic. The slider turns on when Pro launches.</div>
               <input type="range" min={0} max={n} value={0} disabled aria-label="Number of Pro shorts (coming soon)" />
-              <div className="small mute">{n} Basic · 0 Pro</div>
             </div>
-            <dl className="kv sub">
-              <dt>Basic</dt><dd>{perShort > 0 ? <>{n} × about {perShort.toFixed(3)} = {estimate.toFixed(2)} credits</> : 'Sample shorts, free'}</dd>
-              <dt>Pro</dt><dd>0</dd>
-              <dt>Estimated total</dt><dd><b>{estimate.toFixed(2)} credits</b></dd>
-              <dt>Your balance</dt><dd>{balance.toFixed(2)} credits</dd>
-            </dl>
-            <p className="small mute">You pay only for what is made.</p>
+            <div className="estbox">
+              <div><span>{perShort > 0 ? `${plural(n, 'Basic short')} × about ${perShort.toFixed(3)}` : 'Sample shorts, free'}</span><b>{estimate.toFixed(2)}</b></div>
+              <div><span>0 Pro shorts × 2 to 20 · coming soon</span><b>0</b></div>
+              <div className="tot"><b>Estimated cost</b><b className="gtext">about {estimate.toFixed(2)} credits</b></div>
+              <div><span>Your balance</span><span>{balance.toFixed(2)} credits</span></div>
+            </div>
+            <p className="small" style={{ margin: '14px 0', padding: '10px 14px', borderRadius: 12, background: 'var(--sel)' }}>You pay only for what is made. When Pro launches, Basic shorts are made first, and a Pro short waits if credits run out.</p>
             {error && <div className="banner bad">{error}</div>}
             <div className="btns">
               <button type="button" className="btn secondary" onClick={close}>Cancel</button>
