@@ -44,10 +44,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
       {setup && (
         <div className="card" style={{ marginBottom: 20 }}>
           <h2 className="sec-t">Try a test run</h2>
-          <p className="small mute">{accounts.length ? 'Not for posting. ' : 'No channel needed. '}We make shorts from today’s top trends, and you watch and download them. {setup.perShort > 0 ? `About ${(3 * setup.perShort).toFixed(2)} credits for 3 shorts.` : 'Sample shorts, free.'}</p>
+          <p className="small mute">{accounts.length ? 'A trial run. ' : 'No channel needed. '}We make shorts from today’s top trends, and you watch and download them. {setup.perShort > 0 ? `About ${(3 * setup.perShort).toFixed(2)} credits for 3 shorts.` : 'Sample shorts, free.'}</p>
           <div className="btns">
             <RunSetup {...setup} label="Start a test run" openOnLoad={test === '1'} />
-            {lastTest && <Link className="btn secondary" href={`/test/${lastTest}`}>See your last test run</Link>}
+            {lastTest && <Link className="btn secondary" href="/test">See your test runs</Link>}
           </div>
         </div>)}
       {setup && accounts.length === 0 && <h2 className="sec-t" style={{ margin: '24px 0 12px' }}>Link a channel to post</h2>}

@@ -31,7 +31,7 @@ const SUB: Record<Step, (v: RunView) => string> = {
 const FIT = { high: 'High', medium: 'Medium', low: 'Low' }
 const PCT = { high: 100, medium: 66, low: 33 }
 
-export function RunScreen({ initial, items, setup, connected, channel }: { initial: RunView; items: LibItem[]; setup: RunSetupProps; connected: boolean; channel: string }) {
+export function RunScreen({ initial, items, setup, connected, channel, canConnect = false }: { initial: RunView; items: LibItem[]; setup: RunSetupProps; connected: boolean; channel: string; canConnect?: boolean }) {
   const router = useRouter()
   const [view, setView] = useState(initial)
   const [picked, setPicked] = useState<Step | null>(null)
@@ -42,16 +42,28 @@ export function RunScreen({ initial, items, setup, connected, channel }: { initi
   useEffect(() => {
     if (view.status !== 'running') return
     const t = setInterval(async () => {
-      const r = await api('GET', `/api/runs/${view.id}?accountId=${view.accountId}`)
+      const r = await api('GET', view.test ? `/api/test-runs/${view.id}` : `/api/runs/${view.id}?accountId=${view.accountId}`)
       if (!r.ok) return
       const next = r.data as unknown as RunView
       setView(next)
       if (next.status !== 'running') router.refresh()
     }, 1500)
     return () => clearInterval(t)
-  }, [view.status, view.id, view.accountId, router])
+  }, [view.status, view.id, view.accountId, view.test, router])
 
-  const base = `/accounts/${view.accountId}`
+  const test = !!view.test
+  const base = test ? '/test' : `/accounts/${view.accountId}`
+  const runHref = (id: string) => (test ? `/test/${id}` : `${base}/runs/${id}`)
+  const files = items.filter((i) => i.videoFile)
+  // Browsers allow one download per click, so the files are requested one after another.
+  async function downloadAll() {
+    for (const i of files) {
+      const a = document.createElement('a')
+      a.href = `/api/videos/${i.videoFile}`; a.download = `${i.title}.mp4`
+      document.body.append(a); a.click(); a.remove()
+      await new Promise((r) => setTimeout(r, 600))
+    }
+  }
   const step = picked ?? currentStep(view)
   const openScript = (s: RunShort) => setScript({ title: s.title, script: s.script, durationS: s.durationS, language: s.language, status: PROGRESS[s.state] ?? s.state })
   const maxViews = Math.max(1, ...view.topics.map((t) => t.stats?.views30 ?? 0))
@@ -61,18 +73,18 @@ export function RunScreen({ initial, items, setup, connected, channel }: { initi
 
   return (
     <>
-      <Crumb>Run {view.number} · {channel}</Crumb>
+      <Crumb>{test ? <>Test run {view.number}</> : <>Run {view.number} · {channel}</>}</Crumb>
       <Tracker view={view} shown={step} onPick={setPicked} />
       <div className="ph">
         <div>
           <h1>{HEAD[step](view, running)}</h1>
           <p>{SUB[step](view)}</p>
-          <p className="tiny" style={{ margin: '6px 0 0' }}>Run {view.number} · {when(view.startedAt)} · {plural(view.planned, 'short')}{view.sample ? ' · sample run' : ''}{view.costUsd > 0 && !view.sample ? ` · ${credits(view.costUsd)} credits used` : ''}</p>
+          <p className="tiny" style={{ margin: '6px 0 0' }}>{test ? 'Test run' : 'Run'} {view.number} · {when(view.startedAt)} · {plural(view.planned, 'short')}{view.sample ? ' · sample run' : ''}{view.costUsd > 0 && !view.sample ? ` · ${credits(view.costUsd)} credits used` : ''}</p>
         </div>
         {view.otherRuns.length > 1 && (
           <label className="field-sm"><span>Show run</span>
-            <select value={view.id} onChange={(e) => router.push(`${base}/runs/${e.target.value}`)}>
-              {view.otherRuns.map((r) => <option key={r.id} value={r.id}>Run {r.number}</option>)}
+            <select value={view.id} onChange={(e) => router.push(runHref(e.target.value))}>
+              {view.otherRuns.map((r) => <option key={r.id} value={r.id}>{test ? 'Test run' : 'Run'} {r.number}</option>)}
             </select></label>)}
       </div>
 
@@ -80,7 +92,7 @@ export function RunScreen({ initial, items, setup, connected, channel }: { initi
         <div className="banner bad">
           <span><b>Run stopped.</b> {view.stopped ?? view.error} Only the AI calls already made are charged{made ? `; ${plural(made, 'short')} kept` : ''}.</span>
           <span className="btns">
-            {view.stoppedKind === 'no_topics' && <Link className="btn secondary sm" href={`${base}/profile`}>Edit profile</Link>}
+            {view.stoppedKind === 'no_topics' && !test && <Link className="btn secondary sm" href={`${base}/profile`}>Edit profile</Link>}
             <RunSetup {...setup} label={view.stoppedKind === 'no_topics' ? 'Try again' : 'Run again'} />
           </span>
         </div>)}
@@ -136,9 +148,15 @@ export function RunScreen({ initial, items, setup, connected, channel }: { initi
           </table></div>
           {!running && made > 0 && <div className="btns" style={{ marginTop: 16 }}>
             {items.some((i) => i.status === 'ready')
-              ? <Link className="btn" href={`${base}/shorts/${[...items].reverse().find((i) => i.status === 'ready')!.id}`}>Watch and choose shorts</Link>
-              : <Link className="btn" href={`${base}/shorts?tab=attention`}>Open shorts that need attention</Link>}
+              ? <Link className="btn" href={`${base}/shorts/${[...items].reverse().find((i) => i.status === 'ready')!.id}`}>{test ? 'Watch and download shorts' : 'Watch and choose shorts'}</Link>
+              : <Link className="btn" href={test ? `${base}/shorts/${items.at(-1)?.id ?? ''}` : `${base}/shorts?tab=attention`}>Open shorts that need attention</Link>}
+            {test && files.length > 1 && <button type="button" className="btn secondary" onClick={() => void downloadAll()}>Download all</button>}
           </div>}
+          {test && !running && made > 0 && (
+            <div className="banner" style={{ marginTop: 16 }}>
+              <span><b>Want to post these?</b> Test shorts can’t be scheduled yet. Link a channel and they move to its Ready tray.</span>
+              <span className="btns">{canConnect ? <a className="btn sm" href="/api/oauth/youtube/start">Connect YouTube</a> : <button type="button" className="btn sm" disabled>Connect YouTube</button>}</span>
+            </div>)}
         </>)}
 
       {step === 'schedule' && (

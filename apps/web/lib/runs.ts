@@ -1,6 +1,6 @@
-import { getRunRow, listRunSummaries, listShorts, sharedDb } from '@shorts/db'
+import { getRunRow, getTestRunRow, listRunSummaries, listShorts, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
 import type { RunResult, Short } from '@shorts/pipeline'
-import { costOf } from './runner'
+import { costOf, testKey } from './runner'
 import { INTERRUPTED, activeRun, getRun, listRuns } from './store'
 import type { RunLine, RunShort, RunView, TopicCard } from '@/app/_lib/types'
 
@@ -8,14 +8,18 @@ export interface RunBase {
   id: string; number: number; status: 'running' | 'done' | 'failed'; startedAt: string; error: string | null; sample: boolean; shortCount: number; readyCount: number
 }
 
-/** Every run of a channel, newest first, numbered from the first one. Live runs come from memory, the rest from the database. */
-export async function allRuns(accountId: string): Promise<RunBase[]> {
-  const live: Omit<RunBase, 'number'>[] = listRuns(accountId).map((r) => ({
+/** Whose runs: a channel (its account id), or a user's test runs (no channel). */
+export type Owner = string | { userId: string }
+const liveKey = (o: Owner) => (typeof o === 'string' ? o : testKey(o.userId))
+
+/** Every run of a channel (or of a user's test runs), newest first, numbered from the first one. Live runs come from memory, the rest from the database. */
+export async function allRuns(owner: Owner): Promise<RunBase[]> {
+  const live: Omit<RunBase, 'number'>[] = listRuns(liveKey(owner)).map((r) => ({
     id: r.id, status: r.status, startedAt: r.startedAt, error: r.error ?? r.result.stopped ?? null, sample: r.sample,
     shortCount: r.result.shorts.length, readyCount: r.result.shorts.filter((s) => s.state === 'ready').length,
   }))
   const seen = new Set(live.map((r) => r.id))
-  const saved: Omit<RunBase, 'number'>[] = (await listRunSummaries(sharedDb(), accountId, 1000)).filter((r) => !seen.has(r.id)).map((r) => ({
+  const saved: Omit<RunBase, 'number'>[] = (typeof owner === 'string' ? await listRunSummaries(sharedDb(), owner, 1000) : await listTestRunSummaries(sharedDb(), owner.userId, 1000)).filter((r) => !seen.has(r.id)).map((r) => ({
     // A saved run still marked running, but not in memory, was cut off.
     id: r.id, status: r.status === 'running' ? 'failed' : (r.status as 'done' | 'failed'), startedAt: r.startedAt.toISOString(),
     error: r.status === 'running' ? INTERRUPTED : r.error, sample: r.sample, shortCount: r.shortCount, readyCount: r.readyCount,
@@ -25,8 +29,8 @@ export async function allRuns(accountId: string): Promise<RunBase[]> {
 }
 
 /** The run list with each run's state in words. */
-export async function runLines(accountId: string, shorts: { runId: string; status: string }[]): Promise<RunLine[]> {
-  return (await allRuns(accountId)).map((r) => {
+export async function runLines(owner: Owner, shorts: { runId: string; status: string }[]): Promise<RunLine[]> {
+  return (await allRuns(owner)).map((r) => {
     const mine = shorts.filter((s) => s.runId === r.id)
     const [label, tone]: [string, RunLine['tone']] =
       r.status === 'running' ? ['Running', 'sky']
@@ -57,16 +61,16 @@ function topicCards(result: RunResult): TopicCard[] {
   })
 }
 
-/** One run as the run screens show it. Undefined when it is not one of this channel's runs. */
-export async function runView(accountId: string, runId: string): Promise<RunView | undefined> {
+/** One run as the run screens show it. Undefined when it is not one of this channel's (or this user's test) runs. */
+export async function runView(owner: Owner, runId: string): Promise<RunView | undefined> {
   const db = sharedDb()
   const live = getRun(runId)
-  if (live && live.accountId !== accountId) return undefined
-  const row = live ? undefined : await getRunRow(db, accountId, runId)
+  if (live && live.accountId !== liveKey(owner)) return undefined
+  const row = live ? undefined : typeof owner === 'string' ? await getRunRow(db, owner, runId) : await getTestRunRow(db, owner.userId, runId)
   if (!live && !row) return undefined
   const result = (live?.result ?? row!.result) as RunResult
   const status: RunView['status'] = live ? live.status : row!.status === 'running' ? 'failed' : (row!.status as 'done' | 'failed')
-  const [all, stored] = await Promise.all([allRuns(accountId), listShorts(db, accountId, { runId })])
+  const [all, stored] = await Promise.all([allRuns(owner), typeof owner === 'string' ? listShorts(db, owner, { runId }) : listTestShorts(db, owner.userId, { runId })])
   const planned = live?.planned ?? result.selected.length
   const running = status === 'running'
 
@@ -85,7 +89,7 @@ export async function runView(accountId: string, runId: string): Promise<RunView
   })
   const finished = shorts.filter((s) => ['ready', 'needs_attention', 'failed'].includes(s.state)).length
   return {
-    id: runId, accountId, number: all.find((r) => r.id === runId)?.number ?? all.length, status, sample: live?.sample ?? row!.sample,
+    id: runId, accountId: typeof owner === 'string' ? owner : '', test: typeof owner !== 'string', number: all.find((r) => r.id === runId)?.number ?? all.length, status, sample: live?.sample ?? row!.sample,
     basic: live?.media === 'basic' || (!!row && !row.sample),
     startedAt: live?.startedAt ?? row!.startedAt.toISOString(),
     error: live ? live.error ?? null : row!.status === 'running' ? INTERRUPTED : row!.error,

@@ -6,7 +6,8 @@ const LABEL: Record<Step, string> = { discover: 'Discover', generate: 'Generate'
 
 /** The step a run is at now. */
 export function currentStep(v: RunView): Step {
-  if (v.status !== 'running') return v.shorts.some((s) => s.shortId) ? 'schedule' : 'discover'
+  // A test run has no schedule step: it ends at the checks, where the shorts are watched and downloaded.
+  if (v.status !== 'running') return v.shorts.some((s) => s.shortId) ? (v.test ? 'checks' : 'schedule') : 'discover'
   if (!v.shorts.length) return 'discover'
   return v.shorts.some((s) => s.state === 'checking') ? 'checks' : 'generate'
 }
@@ -14,11 +15,12 @@ export function currentStep(v: RunView): Step {
 /** Four steps in one rounded bar, as in the design. Each says its state in words; clickable only when `onPick` is given. */
 export function Tracker({ view, shown, onPick }: { view: RunView; shown?: Step; onPick?: (s: Step) => void }) {
   const now = currentStep(view)
-  const at = STEPS.indexOf(now)
+  const steps: readonly Step[] = view.test ? STEPS.filter((s) => s !== 'schedule') : STEPS
+  const at = steps.indexOf(now)
   const running = view.status === 'running'
   return (
     <div className="flow" role="list" aria-label="Flow progress">
-      {STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const done = i < at
         const active = i === at
         const word = done ? 'Done' : active ? (running ? 'In progress' : view.status === 'failed' ? 'Stopped' : 'Your turn') : 'Up next'

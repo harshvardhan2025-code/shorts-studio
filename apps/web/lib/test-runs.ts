@@ -1,7 +1,11 @@
-import { creditBalance, getTestRunRow, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
+import { existsSync } from 'node:fs'
+import { creditBalance, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
 import type { RunSetupProps } from '@/app/_components/RunSetup'
+import type { LibItem } from '@/app/_lib/types'
 import { testExploreOn } from './explore'
-import { activeRun, getRun } from './store'
+import { videoPath } from './publish'
+import { allRuns } from './runs'
+import { activeRun } from './store'
 import { testKey } from './runner'
 import { basicEstimateUsd, basicWrapper, proAvailable, proEstimateUsd } from './video'
 
@@ -14,34 +18,25 @@ export async function testSetup(uid: string): Promise<RunSetupProps> {
   }
 }
 
-export interface TestShortView { id: string; title: string; topic: string; ready: boolean; file?: string; durationS?: number }
-export interface TestRunView {
-  id: string; status: 'running' | 'done' | 'failed'; stage: string; planned: number; error?: string; stopped?: string
-  shorts: TestShortView[]
-}
-
-/** One test run for the user: the live run while it works, the saved one after a restart. Undefined if it is not theirs. */
-export async function testRunView(uid: string, runId: string): Promise<TestRunView | undefined> {
-  const live = getRun(runId)
-  if (live) {
-    if (live.accountId !== testKey(uid)) return undefined
+/** Every test short of the user as the short screens show it (same shape as a channel's, with no post and no channel). */
+export async function testLibrary(uid: string): Promise<LibItem[]> {
+  const [rows, runs] = await Promise.all([listTestShorts(sharedDb(), uid), allRuns({ userId: uid })])
+  const runNo = new Map(runs.map((r) => [r.id, r.number]))
+  return rows.map((s): LibItem => {
+    const [status, label, tone]: [LibItem['status'], string, LibItem['tone']] =
+      s.state === 'remaking' ? ['remaking', 'Being remade', '']
+      : s.state === 'failed' ? ['failed', 'Could not be made', 'bad']
+      : s.state !== 'ready' ? ['attention', 'Needs attention', 'warn']
+      : ['ready', 'Checks passed', '']
     return {
-      id: live.id, status: live.status, stage: live.stage, planned: live.planned, error: live.error, stopped: live.result.stopped,
-      shorts: live.result.shorts.map((s) => ({
-        id: s.id, title: s.script?.title ?? s.topic.title, topic: s.topic.title, ready: s.state === 'ready',
-        file: s.videoKey && ['ready', 'needs_attention'].includes(s.state) ? `${live.id}-${s.videoKey}` : undefined, durationS: s.durationS,
-      })),
+      id: s.id, accountId: '', runId: s.runId, runNumber: runNo.get(s.runId) ?? null, sample: s.sample,
+      title: s.title, topicTitle: s.topicTitle, hook: s.hook, description: s.description, hashtags: s.hashtags,
+      script: (s.script as LibItem['script']) ?? null, durationS: s.durationS, aiGenerated: s.aiGenerated,
+      checks: s.checks as LibItem['checks'], error: s.error, createdAt: s.createdAt.toISOString(),
+      videoFile: s.videoFile && existsSync(videoPath(s.videoFile)) ? s.videoFile : null,
+      status, label, tone, post: null, suggested: null,
     }
-  }
-  const db = sharedDb()
-  const row = await getTestRunRow(db, uid, runId)
-  if (!row) return undefined
-  const shorts = await listTestShorts(db, uid, { runId })
-  const result = row.result as { stopped?: string; shorts?: unknown[] }
-  return {
-    id: row.id, status: row.status === 'failed' ? 'failed' : 'done', stage: 'Done', planned: shorts.length, error: row.error ?? undefined, stopped: result.stopped,
-    shorts: shorts.map((s) => ({ id: s.id, title: s.title, topic: s.topicTitle, ready: s.state === 'ready', file: s.videoFile ?? undefined, durationS: s.durationS ?? undefined })),
-  }
+  })
 }
 
 /** The user's newest test run, so the home page can link back to it. */

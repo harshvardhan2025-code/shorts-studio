@@ -21,7 +21,9 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
   const [chips, setChips] = useState<string[]>([])
   const [notes, setNotes] = useState('')
 
-  const base = `/accounts/${item.accountId}`
+  // A test short has no channel: it can be watched and downloaded, not scheduled.
+  const test = item.accountId === ''
+  const base = test ? '/test' : `/accounts/${item.accountId}`
   const postsUrl = `${base.replace('/accounts', '/api/accounts')}/posts`
   const { columns, others } = checkColumns(item.checks)
   const changed = post && time !== toLocalInput(post.publishAt)
@@ -40,8 +42,8 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
     if (r.ok) router.push(`${base}/shorts`)
   }
 
-  const heading = item.status === 'ready' ? 'Watch and choose' : item.status === 'scheduled' ? 'Scheduled short' : item.status === 'published' ? 'Posted short' : 'Short'
-  const tag = item.status === 'ready' ? (item.runNumber ? `Run ${item.runNumber}` : 'Ready') : item.status === 'scheduled' ? 'Scheduled' : item.status === 'published' ? 'Posted' : item.label
+  const heading = test ? 'Watch and download' : item.status === 'ready' ? 'Watch and choose' : item.status === 'scheduled' ? 'Scheduled short' : item.status === 'published' ? 'Posted short' : 'Short'
+  const tag = test ? (item.runNumber ? `Test run ${item.runNumber}` : 'Test run') : item.status === 'ready' ? (item.runNumber ? `Run ${item.runNumber}` : 'Ready') : item.status === 'scheduled' ? 'Scheduled' : item.status === 'published' ? 'Posted' : item.label
   const nav = (
     <span className="btns">
       {prevId && <Link className="btn secondary sm" href={`${base}/shorts/${prevId}`}>‹ Previous short</Link>}
@@ -50,10 +52,10 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
 
   return (
     <>
-      <Crumb><Link href={`${base}/shorts`} style={{ color: 'inherit' }}>{channel} · Shorts</Link> · {tag}</Crumb>
+      <Crumb><Link href={test ? '/test' : `${base}/shorts`} style={{ color: 'inherit' }}>{test ? 'Test runs' : `${channel} · Shorts`}</Link> · {tag}</Crumb>
       <div className="ph" style={{ marginBottom: 16 }}>
         <div><h1>{heading}</h1></div>
-        {item.status !== 'ready' && nav}
+        {(test || item.status !== 'ready') && nav}
       </div>
 
       {error && !ask && <div className="banner bad">{error}</div>}
@@ -71,7 +73,7 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
         <div className="stack">
           <div>
             <div className="btns" style={{ gap: 12 }}><h2 style={{ fontSize: 22 }}>{item.title}</h2><span className={'pill dot ' + item.tone}>{item.label}</span></div>
-            <div className="small mute" style={{ marginTop: 6 }}>{item.runNumber ? <Link href={`${base}/runs/${item.runId}`} style={{ color: 'inherit' }}>Run {item.runNumber}</Link> : 'Earlier run'} · made {when(item.createdAt)}{item.sample ? ' · Sample' : ''}{item.aiGenerated ? ' · AI disclosure on' : ''}</div>
+            <div className="small mute" style={{ marginTop: 6 }}>{item.runNumber ? <Link href={test ? `/test/${item.runId}` : `${base}/runs/${item.runId}`} style={{ color: 'inherit' }}>{test ? 'Test run' : 'Run'} {item.runNumber}</Link> : 'Earlier run'} · made {when(item.createdAt)}{item.sample ? ' · Sample' : ''}{item.aiGenerated ? ' · AI disclosure on' : ''}</div>
           </div>
           <div className="grid g2" style={{ alignItems: 'stretch' }}>
             <div className="card">
@@ -93,7 +95,14 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
             </div>
           </div>
 
-          {item.status === 'ready' && (
+          {test && item.videoFile && (
+            <div className="card">
+              <h2 className="sec-t">Download</h2>
+              <p className="small mute">To post this short, link a channel. Test shorts move to its Ready tray.</p>
+              <div className="btns"><a className="btn" href={`/api/videos/${item.videoFile}`} download={`${item.title}.mp4`}>Download</a></div>
+              <p className="small mute" style={{ margin: '10px 0 0' }}>{total > 1 ? `Short ${position} of ${total} from ${item.runNumber ? `test run ${item.runNumber}` : 'this run'}.` : ''}</p>
+            </div>)}
+          {item.status === 'ready' && !test && (
             <div className="card">
               <h2 className="sec-t">When and where</h2>
               <dl className="kv2">
@@ -101,7 +110,7 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
                 <dt>Time</dt><dd><input type="datetime-local" value={time} aria-label="Publish time (next free slot)" onChange={(e) => setTime(e.target.value)} style={{ width: 'auto' }} /> <span className="small mute">{time ? `${when(new Date(time).toISOString())} (next free slot)` : ''}</span></dd>
               </dl>
             </div>)}
-          {item.status === 'ready' && (
+          {item.status === 'ready' && !test && (
             <div>
               <div className="row">
                 <span className="btns">
@@ -155,7 +164,7 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
               <p className="small mute">Check YouTube Studio first: an interrupted upload may already be there.</p>
             </div>)}
 
-          {(needsWork || item.status === 'failed') && (
+          {!test && (needsWork || item.status === 'failed') && (
             <div className="card">
               <h2 className="sec-t">{item.status === 'failed' ? 'Try again' : 'What should change?'}</h2>
               {needsWork && (

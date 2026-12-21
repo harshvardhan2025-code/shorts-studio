@@ -44,7 +44,7 @@ export interface RunShort {
   topicTitle: string; shortId: string | null; title: string; state: string; script: Script | null; durationS: number | null; checks: Check[]; error: string | null; language: string
 }
 export interface RunView {
-  id: string; accountId: string; number: number; status: 'running' | 'done' | 'failed'; sample: boolean; basic: boolean; startedAt: string
+  id: string; accountId: string; /** A test run: no channel, watch and download only. */ test?: boolean; number: number; status: 'running' | 'done' | 'failed'; sample: boolean; basic: boolean; startedAt: string
   error: string | null; stopped: string | null; stoppedKind: 'no_topics' | 'credits' | null; planned: number; costUsd: number
   topics: TopicCard[]; shorts: RunShort[]; minutesLeft: number | null; otherRuns: { id: string; number: number }[]
 }
