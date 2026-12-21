@@ -183,7 +183,7 @@ export default function UsagePage() {
       {report && balance <= 0 && <div className="banner warn"><span>Your balance is {cr(balance)} credits. Runs that use paid models are blocked until you add credits.</span></div>}
 
       <div className="ustats" style={{ marginBottom: 16 }}>
-        <div className="tile st bal"><span>Balance</span><div><b className="gtext">{usd.toFixed(2)}</b> <em>credits</em></div><small>Enough for about <b>{enough(BASIC_SHORT_CREDITS)}</b> Basic shorts{enough(PRO_SHORT_CREDITS.min) > 0 ? <> or up to <b>{enough(PRO_SHORT_CREDITS.min)}</b> Pro (coming soon)</> : null}</small></div>
+        <div className="tile st bal"><span>Balance</span><div><b className="gtext">{usd.toFixed(2)}</b> <em>credits</em></div><small>Enough for about <b>{enough(BASIC_SHORT_CREDITS)}</b> Basic shorts{enough(PRO_SHORT_CREDITS.min) > 0 ? <> or up to <b>{enough(PRO_SHORT_CREDITS.max)}</b> Pro</> : null}</small></div>
         <div className="tile st"><span>Today</span><b>{crCard(report?.spent.todayMicros ?? 0)}</b><small>{plural(report?.shorts.today ?? 0, 'short')}</small></div>
         <div className="tile st"><span>Last 7 days</span><b>{crCard(report?.spent.d7Micros ?? 0)}</b><small>{plural(report?.shorts.d7 ?? 0, 'short')}</small></div>
         <div className="tile st"><span>Last 30 days</span><b>{crCard(report?.spent.d30Micros ?? 0)}</b><small>{plural(report?.shorts.d30 ?? 0, 'short')}</small></div>
@@ -217,7 +217,7 @@ export default function UsagePage() {
         <section className="card">
           <div className="row" style={{ marginBottom: 6 }}><h2 className="sec-t" style={{ margin: 0 }}>What a short costs</h2><button type="button" className="btn secondary sm" disabled={!report?.byDay.length} onClick={downloadCsv}>Download CSV</button></div>
           <div className="costrow"><div><b>Basic</b><div className="small mute">AI voice, a picture per scene, captions</div></div><span className="pill">~{BASIC_SHORT_CREDITS} credits</span></div>
-          <div className="costrow"><div><b>Pro</b> <span className="tiny mute">Coming soon</span><div className="small mute">Real AI video clips</div></div><span className="pill plain dashed">{PRO_SHORT_CREDITS.min}–{PRO_SHORT_CREDITS.max} credits</span></div>
+          <div className="costrow"><div><b>Pro</b><div className="small mute">Real AI video clips</div></div><span className="pill">~{PRO_SHORT_CREDITS.min}–{PRO_SHORT_CREDITS.max} credits</span></div>
         </section>
       </div>
 
@@ -251,7 +251,7 @@ export default function UsagePage() {
         <div className="grid g2">
           {[5, 10, 25, 50].map((n) => (
             <button key={n} type="button" className="tab" aria-pressed={amount === n} style={{ borderRadius: 14, flexDirection: 'column', gap: 2, padding: 12, ...(amount === n ? { borderColor: 'var(--acc)', background: 'var(--sel)', color: 'var(--ink)' } : {}) }} onClick={() => setAmount(n)}>
-              <b>{n} credits</b><span className="tiny">about {Math.floor(n / BASIC_SHORT_CREDITS)} Basic · up to {Math.floor(n / PRO_SHORT_CREDITS.min)} Pro</span>
+              <b>{n} credits</b><span className="tiny">about {Math.floor(n / BASIC_SHORT_CREDITS)} Basic · up to {Math.floor(n / PRO_SHORT_CREDITS.max)} Pro</span>
             </button>))}
         </div>
         <label className="field-sm" style={{ marginTop: 12 }}><span>Other amount</span><input type="number" min={1} max={500} value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></label>

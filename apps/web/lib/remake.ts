@@ -8,7 +8,7 @@ import type { Topic } from '@shorts/core'
 import { exploreWrapper } from './explore'
 import { limitRenders } from './render-limit'
 import { shortRow } from './shorts'
-import { basicEstimateUsd, basicWrapper, creditMultiplier, shortCapUsd } from './video'
+import { basicEstimateUsd, basicWrapper, creditMultiplier, proAvailable, proEstimateUsd, shortCapUsd } from './video'
 
 export interface RemakeRequest { chips: string[]; notes: string }
 export type RemakeResult = { ok: true } | { error: string; status: number; code?: 'credits'; needed?: number; balance?: number }
@@ -32,7 +32,8 @@ export async function beginRemake(uid: string, account: AccountWithProfile, shor
   const wrap = exploreWrapper(account, [])
   const slower = req.chips.includes('Slower voice')
   const media = await basicWrapper(!!wrap, slower ? 0.9 : undefined)
-  const need = media ? basicEstimateUsd() : 0
+  const wasPro = !!(row.topic as { pro?: boolean } | null)?.pro && proAvailable()
+  const need = media ? (wasPro ? proEstimateUsd() : basicEstimateUsd()) : 0
   if (need > 0) {
     const balance = (await creditBalance(db, uid)) / 1e6
     if (balance < need) return { status: 402, code: 'credits', needed: need, balance, error: 'Not enough credits to remake this short.' }
@@ -63,7 +64,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile, shor
       const short: Short = await remakeShort(
         { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
         topic, providers,
-        { capUsdPerShort: shortCapUsd(), recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
+        { capUsdPerShort: shortCapUsd(wasPro), pro: wasPro ? 1 : 0, recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
       )
       await recordUsage(db, uid, { accountId: account.id, runId: row.runId },
         short.usage.map((u) => ({ ...u, shortKey: short.id, shortTitle: short.topic.title, ok: short.state === 'ready' })), creditMultiplier())

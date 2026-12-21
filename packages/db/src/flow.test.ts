@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import {
   cancelPost, claimPost, claimRemake, createPost, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
-  listPosts, listShorts, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, unreadCount, updatePost, upsertAccount,
+  listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, unreadCount, updatePost, upsertAccount,
 } from './index'
 import { ensureDatabase, testUrl } from './testing'
 
@@ -50,6 +50,57 @@ describe('free credit', () => {
     const b = await ensureUser(db, 'b@x.com')
     expect(await grantFreeCredit(db, b.id, 'youtube', 'UC1')).toBe(false)
     expect(await creditBalance(db, b.id)).toBe(0)
+  })
+})
+
+describe('sign-up credit and test runs (no channel yet)', () => {
+  const short = (n: number, file?: string) => ({ title: `t${n}`, topicTitle: `topic ${n}`, state: 'ready', hook: '', description: '', hashtags: [], aiGenerated: true, costUsd: 0.1, checks: [], videoFile: file })
+  const run = (id: string, userId: string, usd = 0.2) => ({
+    id, accountId: null, userId, sample: false, status: 'done' as const, profile: {}, result: {}, topicCount: 1, readyCount: 1, shortCount: 1, costUsd: usd,
+    startedAt: new Date(), finishedAt: new Date(),
+  })
+  it('gives 1 credit at sign-up once, and then no second one for a linked channel', async () => {
+    const u = await ensureUser(db, 'a@x.com')
+    expect(await grantSignupCredit(db, u.id, 'g-sub-1')).toBe(true)
+    expect(await grantSignupCredit(db, u.id, 'g-sub-1')).toBe(false)
+    expect(await grantFreeCredit(db, u.id, 'youtube', 'UC1')).toBe(false)
+    expect(await creditBalance(db, u.id)).toBe(1_000_000)
+    // The same Google account cannot claim it again after deleting the user.
+    await deleteUser(db, u.id)
+    const again = await ensureUser(db, 'a2@x.com')
+    expect(await grantSignupCredit(db, again.id, 'g-sub-1')).toBe(false)
+  })
+  it('keeps test runs and shorts per user, serves their video only to them, and counts their spend', async () => {
+    const a = await ensureUser(db, 'a@x.com'), b = await ensureUser(db, 'b@x.com')
+    await saveRunShorts(db, { userId: a.id }, 'run-t1', false, [short(1, 'a1.mp4'), short(2)])
+    await saveRun(db, run('run-t1', a.id, 0.3))
+    await saveRun(db, run('run-t1', a.id, 0.4)) // saved again as the run progresses
+    expect((await listTestShorts(db, a.id)).map((s) => s.title).sort()).toEqual(['t1', 't2'])
+    expect(await listTestShorts(db, b.id)).toEqual([])
+    expect(await listTestShorts(db, a.id, { runId: 'other' })).toEqual([])
+    expect(await listTestRunSummaries(db, a.id)).toHaveLength(1)
+    expect(await getTestRunRow(db, b.id, 'run-t1')).toBeUndefined()
+    expect(await ownsVideo(db, a.id, 'a1.mp4')).toBe(true)
+    expect(await ownsVideo(db, b.id, 'a1.mp4')).toBe(false)
+    expect(await spentSinceByUser(db, a.id, new Date(Date.now() - 3600_000))).toBeCloseTo(0.4)
+    expect(await spentSinceByUser(db, b.id, new Date(Date.now() - 3600_000))).toBe(0)
+  })
+  it('refuses a run with neither a channel nor a user', async () => {
+    await expect(saveRun(db, { ...run('run-x', 'x'), userId: undefined })).rejects.toThrow(/channel or a user/)
+  })
+  it('moves every test run and short to the first linked channel, and only that user\'s', async () => {
+    const a = await ensureUser(db, 'a@x.com'), b = await ensureUser(db, 'b@x.com')
+    await saveRunShorts(db, { userId: a.id }, 'run-t1', false, [short(1, 'a1.mp4'), short(2)])
+    await saveRun(db, run('run-t1', a.id))
+    await saveRunShorts(db, { userId: b.id }, 'run-t2', false, [short(3)])
+    const acct = await channel(a.id)
+    expect(await adoptTestWork(db, a.id, acct.id)).toEqual({ shorts: 2, runs: 1 })
+    expect(await listTestShorts(db, a.id)).toEqual([])
+    expect((await listShorts(db, acct.id)).map((s) => s.title).sort()).toEqual(['t1', 't2'])
+    expect((await listRunSummaries(db, acct.id)).map((r) => r.id)).toEqual(['run-t1'])
+    expect(await listTestShorts(db, b.id)).toHaveLength(1) // another user's test work stays
+    expect(await ownsVideo(db, a.id, 'a1.mp4')).toBe(true) // now through the channel
+    expect(await adoptTestWork(db, a.id, acct.id)).toEqual({ shorts: 0, runs: 0 })
   })
 })
 

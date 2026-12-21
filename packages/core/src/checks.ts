@@ -6,6 +6,8 @@ export interface CheckResult { check: string; level: Level; detail: string }
 export interface CheckInput {
   script: Script
   durationS: number
+  /** Allowed length in seconds; 20 to 60 unless set (Pro shorts are shorter). */
+  durationLimits?: { minS: number; maxS: number }
   firstWordAtS: number
   /** one clip id per beat (undefined if missing) */
   clips: (string | undefined)[]
@@ -43,7 +45,7 @@ export function runChecks(i: CheckInput): CheckResult[] {
   const texts = s.beats.map((b) => b.text.trim().toLowerCase())
   const clips = i.clips.filter(Boolean) as string[]
   const out: CheckResult[] = [
-    r('length', i.durationS >= 20 && i.durationS <= 60, `duration ${i.durationS}s not in 20-60`),
+    r('length', i.durationS >= (i.durationLimits?.minS ?? 20) && i.durationS <= (i.durationLimits?.maxS ?? 60), `duration ${i.durationS}s not in ${i.durationLimits?.minS ?? 20}-${i.durationLimits?.maxS ?? 60}`),
     r('hook_timing', i.firstWordAtS <= 1.5 && wordCount(s.hook) <= 12,
       `first word at ${i.firstWordAtS}s, hook ${wordCount(s.hook)} words (max 12, by 1.5s)`),
     r('pace', wpm >= 130 && wpm <= 190, `${Math.round(wpm)} wpm not in 130-190`, 'warn'),

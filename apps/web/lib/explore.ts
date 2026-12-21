@@ -21,6 +21,25 @@ function textModel() {
 /** True when runs use real topics and scripts (for a YouTube channel). */
 export const exploreOn = () => !!textModel() && !!youtubeConfig() && process.env.DISCOVERY !== 'off'
 
+/** A test run (no channel) finds topics with a plain YouTube API key, so it needs YOUTUBE_API_KEY as well as a text model. */
+export const testExploreOn = () => !!textModel() && !!process.env.YOUTUBE_API_KEY && process.env.DISCOVERY !== 'off'
+
+/** Explore for a test run: what is trending today (optionally within a niche), with no channel and no saved profile. */
+export function exploreTestWrapper(o: { niche: string; language: 'en' | 'hi' }, done: string[]): ((base: Providers, log: (m: string) => void) => Providers) | undefined {
+  const model = textModel()
+  const apiKey = process.env.YOUTUBE_API_KEY
+  if (!model || !apiKey || process.env.DISCOVERY === 'off') return undefined
+  return (base, log) => withExplore(base, {
+    profile: { niche: o.niche, audience: 'everyone', tone: 'friendly', language: o.language, keywords: [], bannedTopics: [] },
+    gemini: model,
+    source: youtubeSource({ apiKey, language: o.language }),
+    trends: () => fetchTrends('IN'),
+    ownChannelId: '',
+    done,
+    log,
+  })
+}
+
 /** Explore (real topics and scripts) for one account, or undefined to keep the sample pipeline. */
 export function exploreWrapper(account: AccountWithProfile, done: string[]): ((base: Providers, log: (m: string) => void) => Providers) | undefined {
   const model = textModel()

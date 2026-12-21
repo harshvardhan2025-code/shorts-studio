@@ -51,7 +51,9 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
   /** Swaps in Basic video (voice, pictures, assembly). Applied after `wrap`. */
   media?: (base: Providers) => Providers
   /** Asked before each short; a returned reason stops the run (e.g. not enough credits). */
-  beforeShort?: () => Promise<string | undefined> }): RunRecord {
+  beforeShort?: (isPro: boolean) => Promise<string | undefined>
+  /** How many shorts are Pro. */
+  pro?: number }): RunRecord {
   const id = `run-${Date.now().toString(36)}`
   const rec: RunRecord = {
     id, accountId: a.accountId, profile: a.profile, planned: a.n, sample: !a.wrap && !a.media, media: a.media ? 'basic' : 'sample',
@@ -78,7 +80,7 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
       const explored = a.wrap ? a.wrap(providers, (m) => { rec.stage = stageOf(m) }) : providers
       const active = limitRenders(a.media ? a.media(explored) : explored)
       const result = await runPipeline(a.profile, active, {
-        n: a.n, requireAll: true, capUsdPerShort: shortCapUsd(), recentFingerprints: a.recent, beforeShort: a.beforeShort,
+        n: a.n, requireAll: true, capUsdPerShort: shortCapUsd((a.pro ?? 0) > 0), pro: a.pro, recentFingerprints: a.recent, beforeShort: a.beforeShort,
         log: (m) => { rec.stage = stageOf(m) },
         onUpdate: (r) => { rec.result = r; checkpoint() },
       })

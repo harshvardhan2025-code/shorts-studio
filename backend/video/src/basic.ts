@@ -144,6 +144,9 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
  */
 export function withBasic(base: Providers, d: BasicDeps): Providers {
   const cfg = d.config ?? basicConfig()
-  const media = cfg.video.on ? { sceneClips: basicSceneClips(d.videoPollinations ?? d.pollinations, cfg) } : { images: basicImages(d.pollinations, cfg) }
-  return { ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), ...media, renderer: basicRenderer(cfg) }
+  // Basic shorts use pictures; Pro shorts use video clips (when SCENE_VIDEO is not off).
+  return {
+    ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg),
+    ...(cfg.video.on ? { sceneClips: basicSceneClips(d.videoPollinations ?? d.pollinations, cfg) } : {}),
+  }
 }

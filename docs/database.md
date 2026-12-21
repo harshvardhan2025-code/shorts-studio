@@ -26,6 +26,8 @@ users  1 ──< connected_accounts  1 ──1 channel_profiles  1 ──< past_
 - **Autofill from the platform only fills empty fields** and never overwrites what the user typed. Fields that came from the platform are tagged (`autofilledFields`) and the tag disappears once the user edits the field.
 - Profile input is validated: unknown fields are rejected, language is `en` or `hi`, shorts per run 1 to 10, text length limits.
 - Tokens are encrypted (AES-256-GCM) before they reach the database. The browser never receives token fields.
+- **Test runs (no channel yet):** `pipeline_runs` and `generated_shorts` have a nullable `connected_account_id` and a `user_id`; a check constraint requires one of them. A test run and its shorts belong to the user until the first channel is linked, then `adoptTestWork` moves them all to that channel (and clears `user_id`). `ownsVideo` also serves a test short's video to its user. Migration `0006`.
+- **Free credit:** 1 credit at sign-up, once per Google account (`free_credit_grants`, platform `youtube`, external id `google:<sub>`, so it cannot collide with a channel id). `free_credit_grants.user_id` is unique, so a user who got the sign-up credit gets none for linking a channel. The record survives deleting the user.
 
 ### Planned, not built yet
 

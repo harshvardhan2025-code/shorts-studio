@@ -139,9 +139,9 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
     expect(img.usd).toBe(0.002)
   })
 
-  it('makes one video clip per scene by default: 2 to 10 seconds, charged per second', async () => {
+  it('makes one video clip per scene for Pro: 2 to 10 seconds, charged per second', async () => {
     expect(pv.sceneClips).toBeDefined()
-    expect(pv.images).toBeUndefined()
+    expect(pv.images).toBeDefined() // Basic shorts still use pictures
     const short = await pv.sceneClips!.generate('a lion', { seconds: 0.4, width: 1080, height: 1920 })
     expect(short.usage![0]).toMatchObject({ step: 'video', model: 'bytedance/seedance-1-pro-fast', unit: 'video_seconds', units: 2 })
     expect(short.usd).toBeCloseTo(0.042, 10)

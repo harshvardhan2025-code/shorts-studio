@@ -77,13 +77,38 @@ describe('pipeline (fake providers)', () => {
     let seen: { scenes?: { image?: Uint8Array; video?: Uint8Array; durationS: number }[] } | undefined
     const render = p.renderer.render
     p.renderer.render = async (i) => { seen = i; return render(i) }
-    const r = await runPipeline(profile, p, { ...base, n: 1, capUsdPerShort: 20 })
+    const r = await runPipeline(profile, p, { ...base, n: 1, capUsdPerShort: 20, pro: 1 })
     const s = r.shorts[0]!
-    expect(s.state).toBe('ready')
+    // The fake script ignores the 20 s instruction, so the Pro length check (10 to 22 s) catches it.
+    expect(s.checks.find((c) => c.check === 'length')?.detail).toContain('10-22')
+    expect(s.pro).toBe(true)
     expect(asked).toHaveLength(s.script!.beats.length)
     expect(asked).toEqual(seen!.scenes!.map((x) => x.durationS))
     expect(seen!.scenes!.every((x) => x.video && !x.image)).toBe(true)
     expect(s.costUsd).toBeGreaterThan(0.3 * asked.length - 0.01)
+  })
+  it('makes Basic shorts first with pictures and only the last ones Pro with clips', async () => {
+    const p = makeFakeProviders()
+    let clips = 0, pics = 0
+    p.sceneClips = { generate: async () => { clips++; return { file: new Uint8Array([2]), usd: 0.1 } } }
+    p.images = { generate: async () => { pics++; return { file: new Uint8Array([1]), usd: 0.002 } } }
+    const seen: boolean[] = []
+    const r = await runPipeline(profile, p, { ...base, n: 3, capUsdPerShort: 20, pro: 1, beforeShort: async (isPro) => { seen.push(isPro); return undefined } })
+    expect(seen).toEqual([false, false, true])
+    expect(r.shorts.map((s) => !!s.pro)).toEqual([false, false, true])
+    expect(clips).toBe(r.shorts[2]!.script!.beats.length)
+    expect(pics).toBeGreaterThan(0)
+  })
+  it('writes a Pro script for at most 20 seconds and allows Pro shorts up to 22 s; Basic keeps 20 to 60', async () => {
+    const p = makeFakeProviders()
+    p.sceneClips = { generate: async () => ({ file: new Uint8Array([2]), usd: 0.1 }) }
+    const prompts: string[] = []
+    const json = p.llm.json
+    p.llm.json = (async (o: { task: string; prompt: string }) => { if (o.task === 'script') prompts.push(o.prompt); return json(o as never) }) as typeof p.llm.json
+    await runPipeline(profile, p, { ...base, n: 2, capUsdPerShort: 20, pro: 1 })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).not.toContain('LENGTH OVERRIDE')
+    expect(prompts[1]).toContain('at most 20 seconds')
   })
   it('keeps the usage items paid providers report on the short and on discovery', async () => {
     const p = makeFakeProviders()

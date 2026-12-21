@@ -9,13 +9,15 @@ const CACHE_MS = 12 * 3600 * 1000
 const g = globalThis as unknown as { __ytSearch?: Map<string, { at: number; videos: Video[] }> }
 const cache = (g.__ytSearch ??= new Map())
 
-export function youtubeSource(o: { token: () => Promise<string>; language: 'en' | 'hi'; region?: string; fetch?: typeof fetch; now?: () => number }): VideoSource {
+export function youtubeSource(o: { token?: () => Promise<string>; /** Public data only, no channel needed (test runs). */ apiKey?: string; language: 'en' | 'hi'; region?: string; fetch?: typeof fetch; now?: () => number }): VideoSource {
   const f = o.fetch ?? fetch
   const now = o.now ?? Date.now
   const region = o.region ?? 'IN'
 
   async function get(path: string, q: Record<string, string>): Promise<any> {
-    const res = await f(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams(q)}`, { headers: { authorization: `Bearer ${await o.token()}` } })
+    const params = new URLSearchParams(q)
+    if (o.apiKey) params.set('key', o.apiKey)
+    const res = await f(`https://www.googleapis.com/youtube/v3/${path}?${params}`, o.apiKey ? undefined : { headers: { authorization: `Bearer ${await o.token!()}` } })
     const json: any = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(`YouTube ${path} failed: ${json.error?.message ?? res.status}`)
     return json

@@ -10,6 +10,6 @@ export function shortRow(s: Short, file: string | undefined): ShortInput {
     title: s.script?.title ?? s.topic.title, topicTitle: s.topic.title, state: s.state, hook: s.script?.hook ?? '', description: s.script?.description ?? '',
     hashtags: s.script?.hashtags ?? [], aiGenerated: s.aiGenerated, durationS: s.durationS, costUsd: s.costUsd, checks: s.checks, error: s.error,
     videoFile: file && existsSync(join(videoDir(), file)) ? file : undefined,
-    script: s.script as unknown as Record<string, unknown> | undefined, topic: s.topic as unknown as Record<string, unknown>,
+    script: s.script as unknown as Record<string, unknown> | undefined, topic: { ...s.topic, pro: !!s.pro } as unknown as Record<string, unknown>,
   }
 }

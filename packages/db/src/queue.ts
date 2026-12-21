@@ -74,6 +74,9 @@ export async function ownsVideo(db: Db, userId: string, file: string): Promise<b
   const [a] = await db.select({ id: generatedShorts.id }).from(generatedShorts).innerJoin(connectedAccounts, eq(connectedAccounts.id, generatedShorts.connectedAccountId))
     .where(and(eq(connectedAccounts.userId, userId), eq(generatedShorts.videoFile, file))).limit(1)
   if (a) return true
+  // A test short, made before any channel was linked, belongs to the user directly.
+  const [t] = await db.select({ id: generatedShorts.id }).from(generatedShorts).where(and(eq(generatedShorts.userId, userId), eq(generatedShorts.videoFile, file))).limit(1)
+  if (t) return true
   const [b] = await db.select({ id: scheduledPosts.id }).from(scheduledPosts).innerJoin(connectedAccounts, eq(connectedAccounts.id, scheduledPosts.connectedAccountId))
     .where(and(eq(connectedAccounts.userId, userId), eq(scheduledPosts.videoFile, file))).limit(1)
   return !!b

@@ -141,6 +141,7 @@ The run's `result.research` holds terms, names, topics, evidence and pattern. It
 `pnpm --filter @shorts/explore test` (no network). `experiments/explore-smoke.ts` runs real YouTube and Trends with a stand-in model.
 
 ## Change log
+- 21 Dec 2026: **test runs (no channel).** `youtubeSource` accepts `apiKey` (`YOUTUBE_API_KEY`, public data) instead of a channel token, and `apps/web/lib/explore.ts` has `exploreTestWrapper`: a run with no saved profile, with the niche chosen in the dialog (or "whatever is trending today"), the language chosen, `ownChannelId` empty and Google Trends as the trend source. Instagram trends are not read yet. Topics already used by the user's test shorts are skipped (`done`).
 - 18 Dec 2026: `SCRIPT_RULES` and the script schema ask for `characters`, per-beat `characters` and `shot`, and one `impact` beat, so the video step can repeat each character's look in every picture prompt and move the camera as planned (see `backend/video/ARCHITECTURE.md`).
 - 17 Dec 2026: first build. Verified: unit tests, and a live YouTube and Trends run with a stand-in model.
 - 17 Dec 2026: first live run with Gemini. Added retry for busy replies and splitting of squashed hashtags.

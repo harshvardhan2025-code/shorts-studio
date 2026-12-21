@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
   ScriptSchema, scoreTopic, fingerprint, selectTopics, runChecks, hasFailure, redoStepFor, nextState, isAiGenerated,
-  BudgetError, type Character, type ResearchReport, type Script, type Shot, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
+  BudgetError, PRO_CHECK_MAX_SECONDS, PRO_MAX_SECONDS, type Character, type ResearchReport, type Script, type Shot, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
 } from '@shorts/core'
 import { Meter, ESTIMATE, type Providers, type SceneMedia, type WordTiming } from '@shorts/providers'
 
@@ -13,11 +13,15 @@ export interface Short {
   checks: CheckResult[]; aiGenerated: boolean; videoKey?: string; costUsd: number; error?: string
   /** Every paid call made for this short (model, units, price). Credits are charged from these. */
   usage: UsageItem[]
+  /** Made with a video clip per scene (Pro). */
+  pro?: boolean
 }
 export interface RunOptions {
   n: number; capUsdPerShort: number; recentFingerprints: string[]; retries?: number; log?: (m: string) => void; onUpdate?: (r: RunResult) => void
   /** Asked before each short. A returned reason (e.g. not enough credits) stops the run there. */
-  beforeShort?: () => Promise<string | undefined>
+  beforeShort?: (isPro: boolean) => Promise<string | undefined>
+  /** How many of the run's shorts are Pro (a video clip per scene). The last ones: Basic shorts are made first. */
+  pro?: number
   /** Make no shorts at all unless there are enough good topics for every one. */
   requireAll?: boolean
   /** What the user asked to change, when a short is remade. */
@@ -112,10 +116,12 @@ export async function runPipeline(profile: Profile, p: Providers, opts: RunOptio
     return result
   }
 
-  for (const t of selected) {
-    const stop = await o.beforeShort?.()
+  const proFrom = selected.length - Math.min(o.pro ?? 0, selected.length)
+  for (const [i, t] of selected.entries()) {
+    const pro = i >= proFrom
+    const stop = await o.beforeShort?.(pro)
     if (stop) { result.stopped = stop; result.stoppedKind = 'credits'; log('stopped'); break }
-    await produceShort(profile, t, p, o, result.shorts)
+    await produceShort(profile, t, p, o, result.shorts, pro)
   }
   log('done')
   return result
@@ -138,10 +144,10 @@ async function retry<T>(n: number, fn: () => Promise<T>): Promise<T> {
 
 /** Makes one short again for the same topic, with the user's notes and what the checks found. */
 export async function remakeShort(profile: Profile, topic: Topic, p: Providers, opts: Omit<RunOptions, 'n'>): Promise<Short> {
-  return produceShort(profile, topic, p, { ...opts, n: 1 }, [])
+  return produceShort(profile, topic, p, { ...opts, n: 1 }, [], (opts.pro ?? 0) > 0)
 }
 
-async function produceShort(profile: Profile, topic: Topic, p: Providers, o: RunOptions, shorts: Short[]): Promise<Short> {
+async function produceShort(profile: Profile, topic: Topic, p: Providers, o: RunOptions, shorts: Short[], pro = false): Promise<Short> {
   const log = o.log ?? (() => {})
   const meter = new Meter(o.capUsdPerShort)
   const tries = o.retries ?? 3
@@ -165,7 +171,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
         script = (await retry(tries, () => meter.call('llm', ESTIMATE.llm, () => p.llm.json({
           task: 'script', model: 'smart', schema: ScriptSchema, attempt: short.attempts + 1,
           system: `Write a ${profile.language} vertical short script. Tone: ${profile.tone}. Audience: ${profile.audience}.`,
-          prompt: `${topic.title}. Angle: ${topic.angle}. Hook idea: ${topic.hook}${o.notes ? `\nChange this compared with the last version: ${o.notes}` : ''}`,
+          prompt: `${topic.title}. Angle: ${topic.angle}. Hook idea: ${topic.hook}${pro ? ` LENGTH OVERRIDE (replaces the beat and word counts above): this short is at most ${PRO_MAX_SECONDS} seconds. Write the hook and exactly 3 or 4 beats, 35 to 50 spoken words in total.` : ''}${o.notes ? `\nChange this compared with the last version: ${o.notes}` : ''}`,
         })))).data
         // Shown to the user as soon as it is written, while the video is still being made.
         short.script = script; log(`${short.id} script ready`)
@@ -191,7 +197,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       short.state = 'visuals'; log(`${short.id} visuals`)
       clips = []; aiClips = 0
       const used = new Set<string>()
-      if (p.sceneClips) {
+      if (pro && p.sceneClips) {
         const gen = p.sceneClips
         for (const [i, scene] of scenesOf(script!).entries()) {
           let bytes = imageCache.get(`clip:${scene.prompt}:${Math.ceil(voices[i]!.durationS)}`)
@@ -226,8 +232,9 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       }
       short.state = 'rendering'; log(`${short.id} render`)
       const scenePlan = scenesOf(script!)
-      const scenes: SceneMedia[] | undefined = p.sceneClips || p.images
-        ? voices.map((v, i) => ({ audio: v.audio, durationS: v.durationS, words: v.words, [p.sceneClips ? 'video' : 'image']: clips[i]!.bytes, shot: scenePlan[i]?.shot, impact: scenePlan[i]?.impact }))
+      const useClips = pro && !!p.sceneClips
+      const scenes: SceneMedia[] | undefined = useClips || p.images
+        ? voices.map((v, i) => ({ audio: v.audio, durationS: v.durationS, words: v.words, [useClips ? 'video' : 'image']: clips[i]!.bytes, shot: scenePlan[i]?.shot, impact: scenePlan[i]?.impact }))
         : undefined
       const out = await retry(tries, () => meter.call('render', ESTIMATE.render, () => p.renderer.render({
         script: script!, voice: voiceBytes, words, clips: clips.map((c) => c.bytes), scenes,
@@ -239,12 +246,14 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
         system: 'Reject medical, financial, legal, political advice, hate and misinformation.', prompt: JSON.stringify(script),
       }))).data
       short.checks = runChecks({
-        script: script!, durationS: out.durationS, firstWordAtS: out.firstWordAtS, clips: clips.map((c) => c.id),
+        script: script!, durationS: out.durationS,
+        durationLimits: pro && p.sceneClips ? { minS: 10, maxS: PRO_CHECK_MAX_SECONDS } : undefined, firstWordAtS: out.firstWordAtS, clips: clips.map((c) => c.id),
         topicFingerprint: topic.fingerprint, recentFingerprints: o.recentFingerprints, policy,
         width: out.width, height: out.height, loudnessLufs: out.loudnessLufs, fileBytes: out.file.byteLength,
       })
       short.script = script; short.durationS = out.durationS
       short.aiGenerated = isAiGenerated({ aiClips, aiVoice: true })
+      short.pro = pro && !!p.sceneClips
 
       if (!hasFailure(short.checks)) {
         short.state = nextState('checking', { type: 'checks_pass' }, short.attempts)

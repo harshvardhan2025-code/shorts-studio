@@ -16,6 +16,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           <a className="btn lg" href="/api/auth/google/start">Create free account</a>
           <a className="btn secondary lg" href="/api/auth/google/start">Log in</a>
         </div>
+        <p className="small" style={{ marginTop: 14 }}>Sign up and get 1 free credit. Try a test run on today’s trends, no channel needed.</p>
         <p className="tiny" style={{ marginTop: 16 }}>Sign-in uses your Google account. By continuing you agree to the Terms and Privacy Policy (pages coming soon). Sign-in with an email code and Instagram are coming soon.</p>
       </div>
       <div className="example" aria-hidden="true"><div>Example short<br />28 sec · 9:16</div></div>

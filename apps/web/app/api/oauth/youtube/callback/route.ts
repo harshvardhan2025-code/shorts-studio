@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { googleIdentity, linkYoutube, sameState } from '@shorts/accounts'
-import { createSession, grantFreeCredit, sharedDb, signInGoogle } from '@shorts/db'
+import { adoptTestWork, createSession, grantFreeCredit, grantSignupCredit, notify, sharedDb, signInGoogle } from '@shorts/db'
 import { deps, youtubeConfig } from '@/lib/accounts'
 import { dbReady } from '@/lib/ready'
 import { publicUrl } from '@/lib/public-url'
@@ -32,8 +32,11 @@ export async function GET(req: Request) {
     await dbReady()
     const db = sharedDb()
     if (login) {
-      const user = await signInGoogle(db, await googleIdentity(cfg, code), process.env.LOCAL_USER_EMAIL ?? 'local@dev')
-      const res = go('/')
+      const who = await googleIdentity(cfg, code)
+      const user = await signInGoogle(db, who, process.env.LOCAL_USER_EMAIL ?? 'local@dev')
+      // 1 free credit at sign-up, once per Google account: the home page then shows the "You got 1 free credit" popup.
+      const gift = await grantSignupCredit(db, user.id, who.sub)
+      const res = go(gift ? '/?welcome=1' : '/')
       res.cookies.set(SESSION_COOKIE, await createSession(db, user.id), sessionCookie)
       return res
     }
@@ -41,6 +44,14 @@ export async function GET(req: Request) {
     if (!user) return go('/welcome')
     const acct = await linkYoutube(code, user.id, deps(cfg))
     const gift = await grantFreeCredit(db, user.id, 'youtube', acct.externalId)
+    // Test shorts made before this link move to the channel's Ready tray.
+    const moved = await adoptTestWork(db, user.id, acct.id)
+    if (moved.shorts > 0) {
+      await notify(db, user.id, {
+        kind: 'ready', title: `${moved.shorts} test ${moved.shorts === 1 ? 'short moved' : 'shorts moved'} to ${acct.title}`, detail: 'They are in the Ready tray, ready to schedule or post.',
+        actionLabel: 'Open shorts', href: `/accounts/${acct.id}/shorts`, dedupeKey: `adopt:${acct.id}`,
+      })
+    }
     return go(gift ? `/?gift=${acct.id}` : `/accounts/${acct.id}/profile?connected=1`)
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e))

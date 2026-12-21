@@ -6,17 +6,21 @@ import { Avatar } from './_components/Avatar'
 import { Crumb } from './_components/Crumb'
 import { Flash } from './_components/Flash'
 import { GiftDialog } from './_components/GiftDialog'
+import { RunSetup } from './_components/RunSetup'
+import { lastTestRunId, testSetup } from '@/lib/test-runs'
 import { fmt, platformName, profileReady } from './_lib/types'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ yt_error?: string; gift?: string }> }) {
-  const { yt_error, gift } = await searchParams
+export default async function Home({ searchParams }: { searchParams: Promise<{ yt_error?: string; gift?: string; welcome?: string; test?: string }> }) {
+  const { yt_error, gift, welcome, test } = await searchParams
   const user = await currentUser()
   const accounts = (await accountsOf(user.id)).map(toView)
   const configured = !!youtubeConfig()
   const gifted = accounts.find((a) => a.id === gift)
-  const balance = gifted ? (await creditBalance(sharedDb(), user.id)) / 1e6 : 0
+  const balance = gifted || welcome ? (await creditBalance(sharedDb(), user.id)) / 1e6 : 0
+  // With no channel yet, the home page offers a test run on today's trends.
+  const [setup, lastTest] = accounts.length === 0 ? await Promise.all([testSetup(user.id), lastTestRunId(user.id)]) : [undefined, null]
   const first = user.name.split(' ')[0]
   const connect = configured
     ? <a className="btn" href="/api/oauth/youtube/start">Connect YouTube</a>
@@ -26,11 +30,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
     <main className="wrap">
       {yt_error && <Flash ok={false}>{yt_error}</Flash>}
       {gifted && <GiftDialog accountId={gifted.id} title={gifted.title} balance={balance} />}
+      {welcome && !gifted && accounts.length === 0 && <GiftDialog balance={balance} basicShorts={Math.floor(balance / BASIC_SHORT_CREDITS)} canConnect={configured} />}
       <Crumb>{accounts.length ? 'Link channel' : 'Get started'}</Crumb>
       <div className="ph"><div>
         <h1>{accounts.length ? 'Your channels' : `Welcome${first ? `, ${first}` : ''}`}</h1>
-        {accounts.length === 0 && <p>{`Link a channel to start. The first one gives you 1 free credit, enough for about ${Math.floor(1 / BASIC_SHORT_CREDITS)} Basic shorts.`}</p>}
+        {accounts.length === 0 && <p>Try a test run on today’s trends, no channel needed. Link a channel when you want to post.</p>}
       </div></div>
+
+      {setup && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <h2 className="sec-t">Try a test run</h2>
+          <p className="small mute">No channel needed. We make shorts from today’s top trends, and you watch and download them. {setup.perShort > 0 ? `About ${(3 * setup.perShort).toFixed(2)} credits for 3 shorts.` : 'Sample shorts, free.'}</p>
+          <div className="btns">
+            <RunSetup {...setup} label="Start a test run" openOnLoad={test === '1'} />
+            {lastTest && <Link className="btn secondary" href={`/test/${lastTest}`}>See your last test run</Link>}
+          </div>
+        </div>)}
+      {setup && <h2 className="sec-t" style={{ margin: '24px 0 12px' }}>Link a channel to post</h2>}
 
       {accounts.length > 0 && (
         <div className="stack" style={{ marginBottom: 20 }}>

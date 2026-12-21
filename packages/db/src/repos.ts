@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm'
+import { and, eq, gte, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from './client'
 import { channelProfiles, connectedAccounts, generatedShorts, pastTopics, pipelineRuns, scheduledPosts, users } from './schema'
@@ -186,10 +186,12 @@ export interface ShortInput {
 }
 
 /** Save everything a run produced (ready, needs-attention and failed shorts alike), so nothing is lost on re-run or restart. */
-export async function saveRunShorts(db: Db, accountId: string, runId: string, sample: boolean, shorts: ShortInput[]): Promise<void> {
+export async function saveRunShorts(db: Db, owner: string | { userId: string }, runId: string, sample: boolean, shorts: ShortInput[]): Promise<void> {
   if (!shorts.length) return
+  // A channel id, or { userId } for a test run that has no channel yet.
+  const who = typeof owner === 'string' ? { connectedAccountId: owner } : { connectedAccountId: null, userId: owner.userId }
   await db.insert(generatedShorts).values(shorts.map((s) => ({
-    connectedAccountId: accountId, runId, sample, topicTitle: s.topicTitle, state: s.state, title: s.title, hook: s.hook, description: s.description,
+    ...who, runId, sample, topicTitle: s.topicTitle, state: s.state, title: s.title, hook: s.hook, description: s.description,
     hashtags: s.hashtags, aiGenerated: s.aiGenerated, durationS: s.durationS ?? null, costUsd: s.costUsd, checks: s.checks, error: s.error ?? null, videoFile: s.videoFile ?? null,
     script: s.script ?? null, topic: s.topic ?? null,
   })))
@@ -267,16 +269,20 @@ export async function spentSince(db: Db, accountId: string, since: Date): Promis
 export type PipelineRun = typeof pipelineRuns.$inferSelect
 export type RunSummary = Omit<PipelineRun, 'profile' | 'result'>
 export interface RunInput {
-  id: string; accountId: string; sample: boolean; status: 'running' | 'done' | 'failed'; error?: string
+  id: string; /** The channel, or null for a test run (then `userId` is required). */ accountId: string | null; userId?: string; sample: boolean; status: 'running' | 'done' | 'failed'; error?: string
   profile: Record<string, unknown>; result: Record<string, unknown>
   topicCount: number; readyCount: number; shortCount: number; costUsd: number; startedAt: Date; finishedAt: Date
 }
 
 export async function saveRun(db: Db, r: RunInput): Promise<void> {
-  const { accountId, error, ...rest } = r
-  const row = { ...rest, connectedAccountId: accountId, error: error ?? null }
+  const { accountId, userId, error, ...rest } = r
+  if (!accountId && !userId) throw new Error('A run needs a channel or a user')
+  const row = { ...rest, connectedAccountId: accountId, userId: accountId ? null : userId!, error: error ?? null }
   // The same row is written again as the run progresses; finishedAt is the time of the latest save until it ends.
-  await db.insert(pipelineRuns).values(row).onConflictDoUpdate({ target: pipelineRuns.id, set: row, setWhere: eq(pipelineRuns.connectedAccountId, accountId) })
+  await db.insert(pipelineRuns).values(row).onConflictDoUpdate({
+    target: pipelineRuns.id, set: row,
+    setWhere: accountId ? eq(pipelineRuns.connectedAccountId, accountId) : and(isNull(pipelineRuns.connectedAccountId), eq(pipelineRuns.userId, userId!)),
+  })
 }
 
 /** YouTube data about other channels may not be kept beyond 30 days: drop saved Explore evidence after that. */
@@ -288,7 +294,7 @@ export async function purgeOldResearch(db: Db, days = 30): Promise<void> {
 /** Newest first, without the big result payload. */
 export async function listRunSummaries(db: Db, accountId: string, limit = 50): Promise<RunSummary[]> {
   const rows = await db.select({
-    id: pipelineRuns.id, connectedAccountId: pipelineRuns.connectedAccountId, sample: pipelineRuns.sample, status: pipelineRuns.status, error: pipelineRuns.error,
+    id: pipelineRuns.id, connectedAccountId: pipelineRuns.connectedAccountId, userId: pipelineRuns.userId, sample: pipelineRuns.sample, status: pipelineRuns.status, error: pipelineRuns.error,
     topicCount: pipelineRuns.topicCount, readyCount: pipelineRuns.readyCount, shortCount: pipelineRuns.shortCount, costUsd: pipelineRuns.costUsd,
     startedAt: pipelineRuns.startedAt, finishedAt: pipelineRuns.finishedAt,
   }).from(pipelineRuns).where(eq(pipelineRuns.connectedAccountId, accountId)).orderBy(sql`${pipelineRuns.startedAt} desc`).limit(limit)

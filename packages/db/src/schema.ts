@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
+  bigint, boolean, check, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
 } from 'drizzle-orm/pg-core'
 
 export const platformEnum = pgEnum('platform', ['youtube', 'instagram'])
@@ -74,7 +74,10 @@ export const pastTopics = pgTable('past_topics', {
 /** Every short a pipeline run produced, kept until used. Posts reference these. */
 export const generatedShorts = pgTable('generated_shorts', {
   id: uuid('id').primaryKey().defaultRandom(),
-  connectedAccountId: uuid('connected_account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  /** The channel the short belongs to. Null for a test short, made before any channel was linked: `userId` owns it then. */
+  connectedAccountId: uuid('connected_account_id').references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  /** Set only while the short has no channel (a test run). Cleared when the first channel is linked. */
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   /** The in-memory run this came from, e.g. "run-mxool6aj". Groups shorts by run. */
   runId: text('run_id').notNull(),
   /** True when made by sample (fake) providers. */
@@ -96,7 +99,7 @@ export const generatedShorts = pgTable('generated_shorts', {
   script: jsonb('script').$type<Record<string, unknown>>(),
   topic: jsonb('topic').$type<Record<string, unknown>>(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index('ix_shorts_account').on(t.connectedAccountId, t.createdAt), index('ix_shorts_run').on(t.runId)])
+}, (t) => [index('ix_shorts_account').on(t.connectedAccountId, t.createdAt), index('ix_shorts_run').on(t.runId), index('ix_shorts_user').on(t.userId), check('ck_shorts_owner', sql`${t.connectedAccountId} is not null or ${t.userId} is not null`)])
 
 export const postStatusEnum = pgEnum('post_status', ['queued', 'uploading', 'scheduled', 'published', 'failed', 'deleted_on_platform'])
 
@@ -167,7 +170,9 @@ export const creditLedger = pgTable('credit_ledger', {
 /** One row per finished pipeline run (done or failed), so run history survives restarts. Live progress stays in memory. */
 export const pipelineRuns = pgTable('pipeline_runs', {
   id: text('id').primaryKey(),
-  connectedAccountId: uuid('connected_account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  /** Null for a test run (no channel yet): `userId` owns it then. */
+  connectedAccountId: uuid('connected_account_id').references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   sample: boolean('sample').notNull().default(false),
   status: text('status').notNull(),
   error: text('error'),
@@ -181,7 +186,7 @@ export const pipelineRuns = pgTable('pipeline_runs', {
   costUsd: real('cost_usd').notNull().default(0),
   startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
   finishedAt: timestamp('finished_at', { withTimezone: true }).notNull(),
-}, (t) => [index('ix_runs_account').on(t.connectedAccountId, t.startedAt)])
+}, (t) => [index('ix_runs_account').on(t.connectedAccountId, t.startedAt), index('ix_runs_user').on(t.userId), check('ck_runs_owner', sql`${t.connectedAccountId} is not null or ${t.userId} is not null`)])
 
 /** Signed-in browsers. Only a hash of the cookie value is stored. */
 export const sessions = pgTable('sessions', {

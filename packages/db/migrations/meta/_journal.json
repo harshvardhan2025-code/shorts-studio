@@ -43,6 +43,13 @@
       "when": 1797505157550,
       "tag": "0005_red_hardball",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797852147148,
+      "tag": "0006_groovy_maverick",
+      "breakpoints": true
     }
   ]
 }

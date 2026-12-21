@@ -53,14 +53,20 @@ export async function destroySession(db: Db, token: string): Promise<void> {
 }
 
 /** 1 free credit: once per user and once per channel. True when it was granted now. */
-export async function grantFreeCredit(db: Db, userId: string, platform: 'youtube' | 'instagram', externalId: string): Promise<boolean> {
+export async function grantFreeCredit(db: Db, userId: string, platform: 'youtube' | 'instagram', externalId: string, reason = 'free_link'): Promise<boolean> {
   return db.transaction(async (tx) => {
     const added = await tx.insert(freeCreditGrants).values({ userId, platform, externalId }).onConflictDoNothing().returning({ id: freeCreditGrants.id })
     if (!added.length) return false
-    await addCredits(tx as unknown as Db, userId, FREE_CREDIT_MICROS, 'free_link')
+    await addCredits(tx as unknown as Db, userId, FREE_CREDIT_MICROS, reason)
     return true
   })
 }
+
+/**
+ * The free credit given at sign-up: once per Google account and once per user (the same record also stops a linked
+ * channel from giving a second one). True when it was granted now.
+ */
+export const grantSignupCredit = (db: Db, userId: string, googleSub: string): Promise<boolean> => grantFreeCredit(db, userId, 'youtube', `google:${googleSub}`, 'free_signup')
 
 export async function setNotifyPrefs(db: Db, userId: string, prefs: { ready?: boolean; posted?: boolean }): Promise<void> {
   await db.update(users).set({ notifyPrefs: prefs }).where(eq(users.id, userId))

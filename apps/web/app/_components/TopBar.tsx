@@ -55,7 +55,7 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
         <>
           {linked && <button type="button" className="chip" onClick={() => void openPanel()}>Notifications{unread > 0 && <span className="n">{unread}</span>}</button>}
           {balance === null
-            ? <Link href="/" className="chip"><span className="dot" />Link a channel, get 1 free credit</Link>
+            ? <Link href="/" className="chip"><span className="dot" />Start a test run</Link>
             : <Link href="/usage" className="chip credits"><span className="dot" />{balance.toFixed(2)} credits</Link>}
           <div className="menu">
             <button type="button" className="avbtn" aria-label="Account menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>{(user.name || user.email)[0]!.toUpperCase()}</button>

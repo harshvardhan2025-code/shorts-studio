@@ -32,7 +32,11 @@ export function suggestSlots(count: number, perWeek: number | undefined, taken: 
 
 /** Rough cost of one short in credits, shown before a run. Real spend is recorded per call. */
 export const BASIC_SHORT_CREDITS = 0.027
-export const PRO_SHORT_CREDITS = { min: 2, max: 20 } as const
+export const PRO_SHORT_CREDITS = { min: 0.3, max: 0.6 } as const
+/** A Pro short is at most this long (seconds): its script is written for it and the length check enforces it. */
+export const PRO_MAX_SECONDS = 20
+/** The voice sets the real length, so the check allows a little over. */
+export const PRO_CHECK_MAX_SECONDS = 22
 
 export const CHECK_COLUMNS = [
   { key: 'length', label: 'Length' }, { key: 'format', label: 'Format 9:16' }, { key: 'audio', label: 'Audio' },
