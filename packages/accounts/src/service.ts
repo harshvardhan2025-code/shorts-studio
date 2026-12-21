@@ -13,7 +13,9 @@ export async function linkYoutube(code: string, userId: string, d: Deps): Promis
   const tokens = await exchangeCode(d.cfg, code, f, d.now?.())
   const info = await fetchChannel(tokens.accessToken, f)
   const existing = await d.store.find(userId, 'youtube', info.id)
-  const keptRefresh = existing?.refreshTokenEnc ? decrypt(existing.refreshTokenEnc, d.key) : undefined
+  // An old token saved under another TOKEN_ENC_KEY cannot be read; that is fine when Google sends a new one.
+  let keptRefresh: string | undefined
+  try { keptRefresh = existing?.refreshTokenEnc ? decrypt(existing.refreshTokenEnc, d.key) : undefined } catch { keptRefresh = undefined }
   const refresh = tokens.refreshToken ?? keptRefresh
   if (!refresh) {
     throw new Error('Google did not return a refresh token. Remove this app at myaccount.google.com/permissions and connect again.')

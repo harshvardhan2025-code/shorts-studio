@@ -77,6 +77,13 @@ describe('linking', () => {
     expect(store.rows.size).toBe(1)
     expect(decrypt(first().refreshTokenEnc!, key)).toBe('RT')
   })
+  it('relinks a channel whose old tokens were saved under another key', async () => {
+    await linkYoutube('c', U, D({ f: fakeFetch(happy) }))
+    const other = D({ f: fakeFetch(happy) }); other.key = newKey()
+    const b = await linkYoutube('c', U, other)
+    expect(decrypt(b.refreshTokenEnc!, other.key)).toBe('RT')
+    expect(store.rows.size).toBe(1)
+  })
   it('one user can link two channels; they are separate accounts', async () => {
     const two = fakeFetch((u) => u.includes('token') ? happy(u) : { body: { items: [{ ...CHANNEL.items[0], id: 'UC2' }] } })
     const a = await linkYoutube('c', U, D({ f: fakeFetch(happy) }))
