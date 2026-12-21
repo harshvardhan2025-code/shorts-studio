@@ -29,12 +29,12 @@ const GROUPS = [
   { key: 'writing', label: 'Topics and scripts', color: '#8762ec', steps: ['discover', 'script', 'policy'] },
   { key: 'voice', label: 'Voice', color: '#dd4f8f', steps: ['voice'] },
   { key: 'timings', label: 'Caption timings', color: '#14a39c', steps: ['timings'] },
-  { key: 'image', label: 'Pictures and clips', color: '#d28e05', steps: ['image', 'render'] },
+  { key: 'image', label: 'Pictures and clips', color: '#d28e05', steps: ['image', 'video', 'render'] },
 ] as const
 const groupOf = (step: string) => GROUPS.find((g) => (g.steps as readonly string[]).includes(step)) ?? GROUPS[0]
 
 const STEP_LABEL: Record<string, string> = { discover: 'Topics', script: 'Script', policy: 'Policy check', voice: 'Voice', timings: 'Caption timings', image: 'Pictures', render: 'Assembly' }
-const UNIT_LABEL: Record<string, string> = { audio_tokens: 'audio tokens', images: 'images', audio_seconds: 'audio seconds', input_tokens: 'input tokens', output_tokens: 'output tokens' }
+const UNIT_LABEL: Record<string, string> = { audio_tokens: 'audio tokens', images: 'images', audio_seconds: 'audio seconds', input_tokens: 'input tokens', output_tokens: 'output tokens', video_seconds: 'video seconds' }
 
 function unitPrice(unit: string, usd: number) {
   if (unit.endsWith('_tokens') && usd < 0.001) return `$${+(usd * 1e6).toFixed(4)} / 1M ${UNIT_LABEL[unit] ?? unit}`

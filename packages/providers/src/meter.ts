@@ -23,4 +23,4 @@ export class Meter {
 }
 
 /** Starting estimates (USD) used only for the pre-call check; real spend comes from the response. */
-export const ESTIMATE = { llm: 0.02, tts: 0.1, videoGen: 0.3, image: 0.01, research: 0.01, render: 0 } as const
+export const ESTIMATE = { llm: 0.02, tts: 0.1, videoGen: 0.3, image: 0.01, sceneClip: 0.4, research: 0.01, render: 0 } as const

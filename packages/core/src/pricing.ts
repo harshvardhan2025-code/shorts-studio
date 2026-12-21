@@ -3,8 +3,8 @@
  * 1 credit = $1. Prices are list prices in USD per unit; each usage record keeps the price it was charged at,
  * so history stays right when prices change here.
  */
-export type UsageStep = 'discover' | 'script' | 'policy' | 'voice' | 'timings' | 'image' | 'render'
-export type UsageUnit = 'audio_tokens' | 'images' | 'audio_seconds' | 'input_tokens' | 'output_tokens'
+export type UsageStep = 'discover' | 'script' | 'policy' | 'voice' | 'timings' | 'image' | 'video' | 'render'
+export type UsageUnit = 'audio_tokens' | 'images' | 'audio_seconds' | 'input_tokens' | 'output_tokens' | 'video_seconds'
 
 export interface UsageItem {
   id: string
@@ -30,6 +30,11 @@ export const PRICES: Record<string, Partial<Record<UsageUnit, number>>> = {
   'openai/whisper-large-v3': { audio_seconds: 0.0000453 },
   'black-forest-labs/flux.1-schnell': { images: 0.002 },
   'z-image-turbo': { images: 0.004 },
+  // Video: paid balance only (paid_only in /image/models). Per second of clip, 720p, checked 21 Dec 2026.
+  'bytedance/seedance-1-pro-fast': { video_seconds: 0.021 },
+  'bytedance/seedance-2.0-fast': { video_seconds: 0.07 },
+  // Wan 2.2 fast: 480p, always 5 s (VIDEO_MIN_S=5 VIDEO_MAX_S=5).
+  'alibaba/wan-2.2-fast': { video_seconds: 0.01 },
   // Text models through Pollinations (free-credit ones), from gen.pollinations.ai/text/models.
   'openai/gpt-6-luna': { input_tokens: 0.075 / 1e6, output_tokens: 0.375 / 1e6 },
   'openai/gpt-5.4-nano': { input_tokens: 0.15 / 1e6, output_tokens: 0.9375 / 1e6 },

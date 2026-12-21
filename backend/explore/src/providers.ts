@@ -26,6 +26,11 @@ export const SCRIPT_RULES = [
   'No suffering or violence. Do not present invented events as real.',
   'hook: at most 12 words. 5 to 8 beats. 60 to 110 spoken words in total (hook and beats), about 30 to 40 seconds.',
   'onScreen text at most 40 characters. title at most 90 characters. 3 to 8 hashtags. visual.kind is "ai"; visual.query and visual.prompt are in English.',
+  // Picture planning: the picture model cannot remember a character, so every picture must repeat the same words for it.
+  'characters: list everyone who appears (at most 4). Each has a name and one fixed look in English: species or kind, colour, size, clothes and one or two marks that set it apart (for example "a small brown mouse with big round ears and a red scarf"). Make characters clearly different from each other in kind and colour, and put at most 3 in one picture.',
+  'beat.characters: the names of the characters in that beat\'s picture, exactly as in characters. In visual.prompt describe only the place, the action and the light, never the characters\' looks.',
+  'beat.shot: framing is wide, medium or close. camera is push_in (slowly toward the subject), pull_out, pan_left or pan_right. focus is where the subject sits in the picture, x and y from 0 (left, top) to 1 (right, bottom). Vary the framing from beat to beat.',
+  'Set beat.impact to true on the one beat with the biggest moment, and on no other.',
 ].join(' ')
 
 const str = { type: 'string' }
@@ -33,8 +38,18 @@ const arr = (items: object) => ({ type: 'array', items })
 const obj = (properties: Record<string, object>, required = Object.keys(properties)) => ({ type: 'object', properties, required })
 const SCRIPT_SCHEMA = obj({
   hook: str, cta: str, title: str, description: str, caption: str, hashtags: arr(str), language: { type: 'string', enum: ['en', 'hi'] },
-  beats: arr(obj({ text: str, onScreen: str, visual: obj({ kind: { type: 'string', enum: ['ai', 'stock'] }, query: str, prompt: str }) }, ['text', 'visual'])),
-})
+  characters: arr(obj({ name: str, look: str })),
+  beats: arr(obj({
+    text: str, onScreen: str, visual: obj({ kind: { type: 'string', enum: ['ai', 'stock'] }, query: str, prompt: str }),
+    characters: arr(str),
+    shot: obj({
+      framing: { type: 'string', enum: ['wide', 'medium', 'close'] },
+      camera: { type: 'string', enum: ['push_in', 'pull_out', 'pan_left', 'pan_right'] },
+      focus: obj({ x: { type: 'number' }, y: { type: 'number' } }),
+    }),
+    impact: { type: 'boolean' },
+  }, ['text', 'visual'])),
+}, ['hook', 'cta', 'title', 'description', 'caption', 'hashtags', 'language', 'beats'])
 const POLICY_SCHEMA = obj({ ok: { type: 'boolean' }, reason: str }, ['ok'])
 
 /**

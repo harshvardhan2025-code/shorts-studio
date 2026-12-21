@@ -9,6 +9,8 @@ Anything postponed from the SOW, with the reason and when to pick it up. Update 
 | Sign-in with an emailed one-time code | Step 5 | Google sign-in only for now (built, our own sessions, no Supabase) | Needs an email service |
 | Billing, Razorpay (buying credits) | Step 14, R-20 | Usage-based credits are built (1 credit = $1, every paid call charged); only buying them is missing. "Add 5 test credits" stands in | M5 |
 | Pro video (AI video clips per scene) | Video | Basic first, to learn real costs; Pro needs model research (see `backend/video/ARCHITECTURE.md` > Pro) | After Basic is proven live |
+| Three candidate pictures per scene, with a vision model picking the best | Video | Triples picture cost (a short from about $0.03 to about $0.05) and needs a vision model on free credit, which has not been checked | If bad pictures (garbled text, broken hands) turn out to be common in real shorts |
+| Reference-image model for character shots, 2.5D cutout motion | Video | Depends on which image models the gateway offers and what they cost; cutouts are a larger build. Characters are kept consistent by repeating one fixed look in every prompt for now | If characters still drift between scenes after the fixed-look prompts |
 | Credit margin | Video | `CREDIT_MULTIPLIER` exists, default 1 (charged at cost) until real costs are known | With payments |
 | Background music in shorts | Video | Not needed to prove Basic; licensing to check | After Basic |
 | Same character across scenes (reference images) | Video | Cheap model has no reference input; needs a paid model | When paid balance is allowed |

@@ -76,7 +76,27 @@ describe('captions file', () => {
   })
 })
 
+describe('Pollinations video', () => {
+  it('asks for a silent 9:16 clip of the given length and waits up to ten minutes', async () => {
+    let url = ''
+    const pol = makePollinations({ apiKey: 'k', fetch: async (u) => { url = String(u); return new Response(new Uint8Array([9]), { headers: { 'content-type': 'video/mp4' } }) }, sleep: async () => {} })
+    expect([...(await pol.video('bytedance/seedance-1-pro-fast', 'a lion', { seconds: 5, aspectRatio: '9:16' }))]).toEqual([9])
+    const q = new URL(url)
+    expect(q.pathname).toBe('/video/a%20lion')
+    expect(Object.fromEntries(q.searchParams)).toEqual({ model: 'bytedance/seedance-1-pro-fast', duration: '5', aspectRatio: '9:16', audio: 'false' })
+  })
+  it('says a paid-only model needs the paid balance', async () => {
+    const pol = makePollinations({ apiKey: 'k', fetch: async () => errRes(402, 'paid balance only'), sleep: async () => {} })
+    await expect(pol.video('m', 'p', { seconds: 4, aspectRatio: '9:16' })).rejects.toThrow(/video failed: 402 paid balance only/)
+  })
+})
+
 describe('config', () => {
+  it('makes video clips with Seedance 2.0 Fast unless SCENE_VIDEO=off', () => {
+    expect(basicConfig({}).video).toMatchObject({ on: true, model: 'bytedance/seedance-1-pro-fast', minS: 2, maxS: 10 })
+    expect(basicConfig({ VIDEO_MAX_S: '2' }).video.maxS).toBe(2)
+    expect(basicConfig({ SCENE_VIDEO: 'off' }).video.on).toBe(false)
+  })
   it('picks the Hindi voice for Hindi and lets env override models', () => {
     const c = basicConfig({ VOICE_MODEL_EN: 'x/en' })
     expect(c.voice.hi).toEqual({ model: 'microsoft/mai-voice-2.1', voice: 'hi-IN-Arjun' })
@@ -91,12 +111,16 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
   const make = (args: string[], out: string) => { execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args, join(dir, out)]); return new Uint8Array(readFileSync(join(dir, out))) }
   const tone = make(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=1.5', '-ar', '44100'], 'tone.mp3')
   const jpg = make(['-f', 'lavfi', '-i', 'color=c=green:s=576x1024', '-frames:v', '1'], 'img.jpg')
+  // A 2 s clip, shorter than the voice, in a size the renderer must scale and crop.
+  const clip = make(['-f', 'lavfi', '-i', 'testsrc=s=480x848:r=24:d=2', '-pix_fmt', 'yuv420p'], 'clip.mp4')
   const pol: Pollinations = {
     speech: async () => tone,
     transcribe: async () => ({ words: [{ word: 'one', start: 0.1, end: 0.5 }, { word: 'two', start: 0.6, end: 1.2 }], seconds: 2 }),
     image: async () => jpg,
+    video: async () => clip,
   }
-  const p = withBasic(makeFakeProviders(), { pollinations: pol })
+  const p = withBasic(makeFakeProviders(), { pollinations: pol, config: { ...basicConfig({}), video: { ...basicConfig({}).video, on: false } } })
+  const pv = withBasic(makeFakeProviders(), { pollinations: pol })
 
   it('voices a scene: measured length, words timed inside it, usage for voice and timings', async () => {
     const v = await p.tts.speak('one two', 'default', 'en')
@@ -104,7 +128,7 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
     expect(v.durationS).toBeLessThan(2)
     expect(v.words.map((w) => w.word)).toEqual(['one', 'two'])
     expect(v.usage!.map((u) => u.step)).toEqual(['voice', 'timings'])
-    expect(v.usage![0]!.model).toBe('zyphra/zonos3-mini')
+    expect(v.usage![0]!.model).toBe('microsoft/mai-voice-2.1')
     expect(v.usd).toBeCloseTo(v.usage!.reduce((a, u) => a + u.costUsd, 0), 10)
   })
 
@@ -114,6 +138,29 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
     expect(img.usage).toHaveLength(1)
     expect(img.usd).toBe(0.002)
   })
+
+  it('makes one video clip per scene by default: 2 to 10 seconds, charged per second', async () => {
+    expect(pv.sceneClips).toBeDefined()
+    expect(pv.images).toBeUndefined()
+    const short = await pv.sceneClips!.generate('a lion', { seconds: 0.4, width: 1080, height: 1920 })
+    expect(short.usage![0]).toMatchObject({ step: 'video', model: 'bytedance/seedance-1-pro-fast', unit: 'video_seconds', units: 2 })
+    expect(short.usd).toBeCloseTo(0.042, 10)
+    const long = await pv.sceneClips!.generate('a lion', { seconds: 14, width: 1080, height: 1920 })
+    expect(long.usage![0]!.units).toBe(10)
+    expect(long.usd).toBeCloseTo(0.21, 10)
+  })
+
+  it('fits a video clip to the voice: 1080x1920, as long as the voice, with the voice as its sound', async () => {
+    const v = await p.tts.speak('one two', 'default', 'en')
+    const scenes = [0, 1].map(() => ({ audio: v.audio, durationS: v.durationS!, words: v.words, video: clip }))
+    const script = { hook: 'h', beats: [], cta: 'c', title: 't', description: '', caption: '', hashtags: [], language: 'en' as const }
+    const out = await pv.renderer.render({ script, voice: new Uint8Array(), words: [], clips: [], scenes })
+    expect(out.durationS).toBeGreaterThan(2 * v.durationS! - 0.2)
+    expect(out.durationS).toBeLessThan(2 * v.durationS! + 0.3)
+    const file = join(dir, 'video-out.mp4')
+    writeFileSync(file, out.file)
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', file]).toString()).toContain('h264,1080,1920')
+  }, 60000)
 
   it('assembles scenes into a 1080x1920 mp4 as long as the voice clips together', async () => {
     const v = await p.tts.speak('one two', 'default', 'en')

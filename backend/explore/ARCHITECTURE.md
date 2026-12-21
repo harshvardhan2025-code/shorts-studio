@@ -115,7 +115,7 @@ Up to **3** videos of the top story topic go to the model as YouTube links. It d
 If this fails, scripts are written without it and the run says so.
 
 ### 7. Script (once per topic)
-Topic, angle and hook, plus tone, audience, the pattern and `SCRIPT_RULES` (original story, no violence, at most 12-word hook, 5 to 8 beats, 60 to 110 spoken words). Hashtags are split and limited to 8. The reply must match `ScriptSchema`.
+Topic, angle and hook, plus tone, audience, the pattern and `SCRIPT_RULES` (original story, no violence, at most 12-word hook, 5 to 8 beats, 60 to 110 spoken words). The script also carries the picture plan: `characters` (at most 4, each one fixed English look), per beat `characters` (who is in the picture), `shot` (framing, camera move, focus point) and `impact` on the one biggest beat. They are optional, and a shot value the model gets wrong falls back to a safe default instead of failing the script. Hashtags are split and limited to 8. The reply must match `ScriptSchema`.
 
 > `{"title": "...", "hook": "...", "beats": [{"text": "...", "visual": {"kind": "ai", "query": "...", "prompt": "..."}}], "cta": "...", "hashtags": ["#a", "#b", "#c"], "language": "hi"}`
 
@@ -141,6 +141,7 @@ The run's `result.research` holds terms, names, topics, evidence and pattern. It
 `pnpm --filter @shorts/explore test` (no network). `experiments/explore-smoke.ts` runs real YouTube and Trends with a stand-in model.
 
 ## Change log
+- 18 Dec 2026: `SCRIPT_RULES` and the script schema ask for `characters`, per-beat `characters` and `shot`, and one `impact` beat, so the video step can repeat each character's look in every picture prompt and move the camera as planned (see `backend/video/ARCHITECTURE.md`).
 - 17 Dec 2026: first build. Verified: unit tests, and a live YouTube and Trends run with a stand-in model.
 - 17 Dec 2026: first live run with Gemini. Added retry for busy replies and splitting of squashed hashtags.
 - 17 Dec 2026: added fallback models for when the main model is rate limited or busy.

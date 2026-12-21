@@ -8,6 +8,8 @@ export interface Pollinations {
   /** Words with start and end in seconds; `seconds` is the audio length Pollinations charged for. */
   transcribe(model: string, audio: Uint8Array, lang: 'en' | 'hi'): Promise<{ words: HeardWord[]; seconds: number }>
   image(model: string, prompt: string, o: { seed: number; width: number; height: number }): Promise<Uint8Array>
+  /** A silent MP4 clip of `seconds`. Billed per second on the paid balance. */
+  video(model: string, prompt: string, o: { seconds: number; aspectRatio: string }): Promise<Uint8Array>
 }
 
 const BASE = 'https://gen.pollinations.ai'
@@ -21,13 +23,13 @@ export function makePollinations(o: { apiKey: string; fetch?: typeof fetch; slee
   const base = o.baseUrl ?? BASE
   const auth = { Authorization: `Bearer ${o.apiKey}` }
 
-  async function send(what: string, url: string, init: () => RequestInit): Promise<Response> {
+  async function send(what: string, url: string, init: () => RequestInit, timeoutMs = 120000): Promise<Response> {
     let last = ''
     for (let i = 0; i <= RETRY_WAITS_MS.length; i++) {
       if (i > 0) await sleep(RETRY_WAITS_MS[i - 1]!)
       let res: Response
       try {
-        res = await f(url, { ...init(), signal: AbortSignal.timeout(120000) })
+        res = await f(url, { ...init(), signal: AbortSignal.timeout(timeoutMs) })
       } catch (e) {
         last = e instanceof Error ? e.message : String(e)
         continue
@@ -70,6 +72,12 @@ export function makePollinations(o: { apiKey: string; fetch?: typeof fetch; slee
     async image(model, prompt, { seed, width, height }) {
       const q = new URLSearchParams({ model, width: String(width), height: String(height), seed: String(seed), nologo: 'true' })
       const res = await send('image', `${base}/image/${encodeURIComponent(prompt)}?${q}`, () => ({ headers: auth }))
+      return new Uint8Array(await res.arrayBuffer())
+    },
+    async video(model, prompt, { seconds, aspectRatio }) {
+      // audio=false: the voice is ours, so no sound track. A clip takes a minute or two to make.
+      const q = new URLSearchParams({ model, duration: String(seconds), aspectRatio, audio: 'false' })
+      const res = await send('video', `${base}/video/${encodeURIComponent(prompt)}?${q}`, () => ({ headers: auth }), 600000)
       return new Uint8Array(await res.arrayBuffer())
     },
   }

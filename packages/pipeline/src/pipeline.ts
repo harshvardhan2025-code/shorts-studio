@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
   ScriptSchema, scoreTopic, fingerprint, selectTopics, runChecks, hasFailure, redoStepFor, nextState, isAiGenerated,
-  BudgetError, type ResearchReport, type Script, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
+  BudgetError, type Character, type ResearchReport, type Script, type Shot, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
 } from '@shorts/core'
 import { Meter, ESTIMATE, type Providers, type SceneMedia, type WordTiming } from '@shorts/providers'
 
@@ -35,11 +35,41 @@ export interface RunResult {
   stoppedKind?: 'no_topics' | 'credits'
 }
 
+const FRAMING: Record<string, string> = {
+  wide: 'wide establishing shot, the whole scene visible',
+  medium: 'medium shot, characters seen from the waist up or at full body',
+  close: 'close-up shot, the face fills the frame',
+}
+
+/**
+ * The characters in one beat. Taken from the beat's own list; if the model left it out, from any character
+ * whose name appears in the beat's text or picture prompt. A script with one character always shows it.
+ */
+export function charactersIn(script: Script, beat: Script['beats'][number]): Character[] {
+  const all = script.characters ?? []
+  const listed = (beat.characters ?? []).map((n) => n.trim().toLowerCase())
+  const text = `${beat.text} ${beat.visual.prompt ?? ''} ${beat.visual.query}`.toLowerCase()
+  const found = all.filter((c) => listed.includes(c.name.trim().toLowerCase()) || text.includes(c.name.trim().toLowerCase()))
+  return found.length || all.length !== 1 ? found : all
+}
+
+/**
+ * The picture prompt for one beat: the framing, then every character's fixed look word for word, then the scene.
+ * Identical wording in every picture is the only thing that keeps a character looking the same.
+ */
+export function picturePromptOf(script: Script, beat: Script['beats'][number]): string {
+  const scene = beat.visual.prompt ?? beat.visual.query
+  const cast = charactersIn(script, beat)
+  const framing = beat.shot ? FRAMING[beat.shot.framing] : undefined
+  return [framing, cast.length ? cast.map((c) => `${c.name}: ${c.look.trim().replace(/[.\s]+$/, '')}`).join('. ') : undefined, scene].filter(Boolean).join('. ')
+}
+
 /** Scene 1 is the hook plus beat 1 (one picture), then one scene per beat. */
-export function scenesOf(script: Script): { text: string; prompt: string }[] {
+export function scenesOf(script: Script): { text: string; prompt: string; shot?: Shot; impact?: boolean }[] {
   return script.beats.map((b, i) => ({
     text: i === 0 ? `${script.hook} ${b.text}` : b.text,
-    prompt: b.visual.prompt ?? b.visual.query,
+    prompt: picturePromptOf(script, b),
+    shot: b.shot, impact: b.impact,
   }))
 }
 
@@ -161,7 +191,17 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       short.state = 'visuals'; log(`${short.id} visuals`)
       clips = []; aiClips = 0
       const used = new Set<string>()
-      if (p.images) {
+      if (p.sceneClips) {
+        const gen = p.sceneClips
+        for (const [i, scene] of scenesOf(script!).entries()) {
+          let bytes = imageCache.get(`clip:${scene.prompt}:${Math.ceil(voices[i]!.durationS)}`)
+          if (!bytes) {
+            bytes = (await retry(tries, () => meter.call('video', ESTIMATE.sceneClip, () => gen.generate(scene.prompt, { seconds: voices[i]!.durationS, width: 1080, height: 1920 })))).file
+            imageCache.set(`clip:${scene.prompt}:${Math.ceil(voices[i]!.durationS)}`, bytes)
+          }
+          clips.push({ id: `clip-${i}`, bytes }); aiClips++
+        }
+      } else if (p.images) {
         const images = p.images
         for (const [i, scene] of scenesOf(script!).entries()) {
           let bytes = imageCache.get(scene.prompt)
@@ -185,8 +225,9 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
         }
       }
       short.state = 'rendering'; log(`${short.id} render`)
-      const scenes: SceneMedia[] | undefined = p.images
-        ? voices.map((v, i) => ({ audio: v.audio, durationS: v.durationS, words: v.words, image: clips[i]!.bytes }))
+      const scenePlan = scenesOf(script!)
+      const scenes: SceneMedia[] | undefined = p.sceneClips || p.images
+        ? voices.map((v, i) => ({ audio: v.audio, durationS: v.durationS, words: v.words, [p.sceneClips ? 'video' : 'image']: clips[i]!.bytes, shot: scenePlan[i]?.shot, impact: scenePlan[i]?.impact }))
         : undefined
       const out = await retry(tries, () => meter.call('render', ESTIMATE.render, () => p.renderer.render({
         script: script!, voice: voiceBytes, words, clips: clips.map((c) => c.bytes), scenes,

@@ -32,7 +32,7 @@ The cheapest Quest models, and the ones we use:
 | Text: topics, scripts, policy check | `openai/gpt-6-luna` | | $0.075 in / $0.375 out per 1M tokens |
 | Text, backup 1 | `openai/gpt-5.4-nano` | | $0.15 in / $0.9375 out per 1M tokens |
 | Text, backup 2 | `z-ai/glm-5.3-flash` | | $0.1125 in / $0.375 out per 1M tokens |
-| English voice | `zyphra/zonos3-mini` | `alloy` (its only voice) | $0.000005 / audio token |
+| English voice | `microsoft/mai-voice-2.1` | `en-US-Jasper`; also Olivia, Ethan, Grant, Harper, Iris, Sage (en-US), Priya, Dhruv (en-IN), Emily, Harry (en-GB), Isla (en-AU) | $0.0000165 / audio token |
 | Hindi voice | `microsoft/mai-voice-2.1` | `hi-IN-Arjun`; also Dhruv, Grant (male), Kavya, Priya, Harper (female) | $0.0000165 / audio token |
 | Images | `black-forest-labs/flux.1-schnell` | | $0.002 / image |
 | Word timings | `openai/whisper-large-v3` | | $0.0000453 / audio second |
@@ -42,6 +42,17 @@ The text models try in that order: the next one is used when a model is busy, ra
 The full model lists with prices need no key: `https://gen.pollinations.ai/text/models`, `/audio/models` and `/image/models`.
 
 **Known issue (17 Dec 2026):** Whisper could not read the Hindi audio from `mai-voice-2.1-flash`. It returned only `।` with `language=hi`, and "ah, ah, ah" without it. The same Hindi sentence spoken by `microsoft/mai-voice-2.1` (not flash, also Quest, $0.0000165 / audio token) came back word for word with timings. English timings from `zonos3-mini` work.
+
+## Video clips (paid balance only)
+
+`bytedance/seedance-1-pro-fast` is `paid_only: true`: the key must be allowed to spend the paid balance, or every call returns `402`. $0.021 per second, 2–10 s, 720p, 9:16, text or start-frame to video. Models and prices: `GET /image/models` (entries with `category: video`).
+
+```bash
+curl "https://gen.pollinations.ai/video/A%20lion%20sleeping%20under%20a%20banyan%20tree?model=bytedance/seedance-1-pro-fast&duration=2&aspectRatio=9:16&audio=false" \
+  -H "Authorization: Bearer $POLLINATIONS_API_KEY" -o clip.mp4
+```
+
+Returns the MP4 (a minute or two). `audio=false` leaves out the sound track; the voice is ours. Not yet run against the live API with a paid key: the request is from the OpenAPI spec (21 Dec 2026).
 
 ## Requests
 

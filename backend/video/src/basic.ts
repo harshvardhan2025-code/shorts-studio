@@ -2,13 +2,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sumUsd, usageItem } from '@shorts/core'
-import type { ImageGen, Providers, Renderer, TTS, WordTiming } from '@shorts/providers'
+import type { ImageGen, Providers, SceneClipGen, Renderer, TTS, WordTiming } from '@shorts/providers'
 import { alignWords, buildAss } from './captions'
+import { zoompanFor } from './motion'
+import { buildMix, cuesFor } from './sound'
 import { basicConfig, type BasicConfig } from './config'
 import { durationOf, ffmpeg, loudnessOf } from './ffmpeg'
 import type { Pollinations } from './pollinations'
 
-export interface BasicDeps { pollinations: Pollinations; config?: BasicConfig; /** Voice speed, 1 is normal. */ tempo?: number }
+export interface BasicDeps { pollinations: Pollinations; /** Client for video clips only (a key allowed to spend the paid balance); defaults to `pollinations`. */ videoPollinations?: Pollinations; config?: BasicConfig; /** Voice speed, 1 is normal. */ tempo?: number }
 
 async function inTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'basic-'))
@@ -53,6 +55,18 @@ export function basicImages(pol: Pollinations, cfg: BasicConfig): ImageGen {
   }
 }
 
+/** One silent video clip per scene. The clip length is the scene's, rounded up and kept within what the model makes. */
+export function basicSceneClips(pol: Pollinations, cfg: BasicConfig): SceneClipGen {
+  return {
+    async generate(prompt, o) {
+      const seconds = Math.min(cfg.video.maxS, Math.max(cfg.video.minS, Math.ceil(o.seconds)))
+      const file = await pol.video(cfg.video.model, `${prompt}. ${cfg.video.style}`, { seconds, aspectRatio: '9:16' })
+      const usage = [usageItem('video', 'pollinations', cfg.video.model, 'video_seconds', seconds)]
+      return { file, usd: sumUsd(usage), usage }
+    },
+  }
+}
+
 /**
  * Each scene's picture stays on screen exactly as long as its voice clip, with a slow zoom (in, out, in...).
  * Scenes are joined and the captions burned in. Output: H.264 + AAC, 1080x1920, 30 fps, plus a thumbnail.
@@ -69,28 +83,45 @@ const THREADS = process.env.FFMPEG_THREADS || '2'
 export function basicRenderer(cfg: BasicConfig): Renderer {
   const { width: W, height: H, fps } = cfg
   return {
-    async render({ scenes }) {
+    async render({ scenes, script }) {
       if (!scenes?.length) throw new Error('Basic video needs scenes (voice and picture per scene)')
       return inTempDir(async (dir) => {
         const words: WordTiming[] = []
         let offset = 0
         for (const [i, s] of scenes.entries()) {
-          await writeFile(join(dir, `image${i}.jpg`), s.image)
           await writeFile(join(dir, `voice${i}.wav`), s.audio)
           for (const w of s.words) words.push({ word: w.word, startS: w.startS + offset, endS: w.endS + offset })
-          // Upscale first so the zoom moves smoothly instead of jumping pixel by pixel.
           const n = Math.max(1, Math.ceil(s.durationS * fps))
-          const z = i % 2 === 0 ? `1+0.12*on/${n}` : `1.12-0.12*on/${n}`
-          await ffmpeg(['-loop', '1', '-i', `image${i}.jpg`, '-i', `voice${i}.wav`,
-            '-vf', `scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=${fps},format=yuv420p`,
-            '-filter_threads', THREADS, '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`], dir)
+          const encode = ['-filter_threads', THREADS, '-frames:v', String(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'pcm_s16le', '-shortest', `scene${i}.mkv`]
+          if (s.video) {
+            // A generated clip: fitted to the voice length. Longer is cut; shorter is slowed down a little (at most 1.3x),
+            // then its last frame is held for the rest. Its own sound track, if any, is dropped.
+            await writeFile(join(dir, `video${i}.mp4`), s.video)
+            const clipS = await durationOf(`video${i}.mp4`, dir)
+            const slow = clipS > 0 && clipS < s.durationS ? Math.min(1.3, s.durationS / clipS) : 1
+            await ffmpeg(['-i', `video${i}.mp4`, '-i', `voice${i}.wav`, '-map', '0:v:0', '-map', '1:a:0',
+              '-vf', `setpts=${slow.toFixed(4)}*PTS,fps=${fps},scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},tpad=stop_mode=clone:stop_duration=${Math.ceil(s.durationS)},format=yuv420p`,
+              ...encode], dir)
+          } else {
+            if (!s.image) throw new Error(`Scene ${i + 1} has neither a picture nor a video clip`)
+            await writeFile(join(dir, `image${i}.jpg`), s.image)
+            // Upscale first so the zoom moves smoothly instead of jumping pixel by pixel.
+            await ffmpeg(['-loop', '1', '-i', `image${i}.jpg`, '-i', `voice${i}.wav`,
+              '-vf', `scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},${zoompanFor(s.shot, i, n, { width: W, height: H, fps })},format=yuv420p`,
+              ...encode], dir)
+          }
           offset += s.durationS
         }
-        await writeFile(join(dir, 'captions.ass'), buildAss(words, { font: cfg.font, width: W, height: H }), 'utf8')
+        // The hook shows as big text over the first picture while it is spoken.
+        await writeFile(join(dir, 'captions.ass'), buildAss(words, { font: cfg.font, width: W, height: H, hook: script?.hook ? { text: script.hook, untilS: Math.min(2.4, scenes[0]!.durationS) } : undefined }), 'utf8')
+        const totalS = scenes.reduce((t, s) => t + s.durationS, 0)
+        const mix = buildMix({ cues: cfg.sound.sfx ? cuesFor(scenes) : [], totalS, music: cfg.sound.music })
         // One input read in order (concat demuxer), not one decoder per scene: each decoder would start a thread per
         // host core and hold its own frame buffers. '-threads' before '-i' caps the decoder.
         await writeFile(join(dir, 'list.txt'), scenes.map((_, i) => `file 'scene${i}.mkv'`).join('\n'), 'utf8')
-        await ffmpeg(['-threads', THREADS, '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-filter_threads', THREADS, '-filter_complex', '[0:v]ass=captions.ass[vo];[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]',
+        const extra = (mix?.sources ?? []).flatMap((spec) => ['-f', 'lavfi', '-i', spec])
+        const audio = mix ? `${mix.graph};[mix]loudnorm=I=-14:TP=-1.5:LRA=11[ao]` : '[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[ao]'
+        await ffmpeg(['-threads', THREADS, '-f', 'concat', '-safe', '0', '-i', 'list.txt', ...extra, '-filter_threads', THREADS, '-filter_complex', `[0:v]ass=captions.ass[vo];${audio}`,
           '-map', '[vo]', '-map', '[ao]', '-ar', '44100', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', THREADS, '-c:a', 'aac', '-b:a', '160k',
           '-movflags', '+faststart', 'final.mp4'], dir)
         await ffmpeg(['-ss', '1', '-i', 'final.mp4', '-frames:v', '1', '-q:v', '3', 'thumb.jpg'], dir)
@@ -113,5 +144,6 @@ export function basicRenderer(cfg: BasicConfig): Renderer {
  */
 export function withBasic(base: Providers, d: BasicDeps): Providers {
   const cfg = d.config ?? basicConfig()
-  return { ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg) }
+  const media = cfg.video.on ? { sceneClips: basicSceneClips(d.videoPollinations ?? d.pollinations, cfg) } : { images: basicImages(d.pollinations, cfg) }
+  return { ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), ...media, renderer: basicRenderer(cfg) }
 }

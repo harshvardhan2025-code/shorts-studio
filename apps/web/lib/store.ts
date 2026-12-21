@@ -2,6 +2,7 @@ import { diskStorage, ffmpegAvailable, makeProviders, sampleRenderer } from '@sh
 import { runPipeline, type Profile, type RunResult } from '@shorts/pipeline'
 import type { Providers } from '@shorts/providers'
 import { limitRenders } from './render-limit'
+import { shortCapUsd } from './video'
 
 export interface RunRecord {
   id: string
@@ -77,7 +78,7 @@ export function startRun(a: { accountId: string; profile: Profile; n: number; re
       const explored = a.wrap ? a.wrap(providers, (m) => { rec.stage = stageOf(m) }) : providers
       const active = limitRenders(a.media ? a.media(explored) : explored)
       const result = await runPipeline(a.profile, active, {
-        n: a.n, requireAll: true, capUsdPerShort: Number(process.env.MAX_USD_PER_SHORT ?? 1.2), recentFingerprints: a.recent, beforeShort: a.beforeShort,
+        n: a.n, requireAll: true, capUsdPerShort: shortCapUsd(), recentFingerprints: a.recent, beforeShort: a.beforeShort,
         log: (m) => { rec.stage = stageOf(m) },
         onUpdate: (r) => { rec.result = r; checkpoint() },
       })

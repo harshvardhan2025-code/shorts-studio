@@ -69,6 +69,22 @@ describe('pipeline (fake providers)', () => {
     expect(seeds.size).toBe(1) // same seed for the whole short, so the pictures look alike
     expect(s.checks.find((c) => c.check === 'visual_coverage')?.level).toBe('pass')
   })
+  it('makes one video clip per scene, as long as that scene is spoken, and gives the renderer clips not pictures', async () => {
+    const p = makeFakeProviders()
+    const asked: number[] = []
+    p.sceneClips = { generate: async (_prompt, o) => { asked.push(o.seconds); return { file: new Uint8Array([2]), usd: 0.3 } } }
+    p.images = { generate: async () => { throw new Error('pictures must not be made when clips are') } }
+    let seen: { scenes?: { image?: Uint8Array; video?: Uint8Array; durationS: number }[] } | undefined
+    const render = p.renderer.render
+    p.renderer.render = async (i) => { seen = i; return render(i) }
+    const r = await runPipeline(profile, p, { ...base, n: 1, capUsdPerShort: 20 })
+    const s = r.shorts[0]!
+    expect(s.state).toBe('ready')
+    expect(asked).toHaveLength(s.script!.beats.length)
+    expect(asked).toEqual(seen!.scenes!.map((x) => x.durationS))
+    expect(seen!.scenes!.every((x) => x.video && !x.image)).toBe(true)
+    expect(s.costUsd).toBeGreaterThan(0.3 * asked.length - 0.01)
+  })
   it('keeps the usage items paid providers report on the short and on discovery', async () => {
     const p = makeFakeProviders()
     const item = usageItem('voice', 'pollinations', 'zyphra/zonos3-mini', 'audio_tokens', 100)

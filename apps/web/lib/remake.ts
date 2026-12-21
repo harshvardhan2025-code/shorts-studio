@@ -8,7 +8,7 @@ import type { Topic } from '@shorts/core'
 import { exploreWrapper } from './explore'
 import { limitRenders } from './render-limit'
 import { shortRow } from './shorts'
-import { basicEstimateUsd, basicWrapper, creditMultiplier } from './video'
+import { basicEstimateUsd, basicWrapper, creditMultiplier, shortCapUsd } from './video'
 
 export interface RemakeRequest { chips: string[]; notes: string }
 export type RemakeResult = { ok: true } | { error: string; status: number; code?: 'credits'; needed?: number; balance?: number }
@@ -63,7 +63,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile, shor
       const short: Short = await remakeShort(
         { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
         topic, providers,
-        { capUsdPerShort: Number(process.env.MAX_USD_PER_SHORT ?? 1.2), recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
+        { capUsdPerShort: shortCapUsd(), recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
       )
       await recordUsage(db, uid, { accountId: account.id, runId: row.runId },
         short.usage.map((u) => ({ ...u, shortKey: short.id, shortTitle: short.topic.title, ok: short.state === 'ready' })), creditMultiplier())

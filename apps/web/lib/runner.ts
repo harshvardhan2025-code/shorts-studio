@@ -5,10 +5,9 @@ import {
 import { exploreWrapper } from './explore'
 import { shortRow } from './shorts'
 import { activeRun, startRun, type RunRecord } from './store'
-import { basicEstimateUsd, basicWrapper, creditMultiplier, exploreEstimateUsd } from './video'
+import { basicEstimateUsd, basicWrapper, creditMultiplier, dailyCapUsd, exploreEstimateUsd } from './video'
 
 /** Most real money one account's runs may spend per day (sample runs cost nothing real, so they are not capped). */
-const DAILY_CAP_USD = () => Number(process.env.MAX_USD_PER_DAY ?? 10)
 
 export const costOf = (r: { discoverUsd: number; shorts: { costUsd: number }[] }) => r.discoverUsd + r.shorts.reduce((a, s) => a + s.costUsd, 0)
 
@@ -34,7 +33,7 @@ export async function beginRun(uid: string, account: AccountWithProfile, count?:
   if (wrap || media) {
     const start = new Date(); start.setHours(0, 0, 0, 0)
     const spent = await spentSince(db, account.id, start)
-    if (spent >= DAILY_CAP_USD()) return { status: 429, error: 'Today’s limit for this channel is reached. Try again tomorrow.' }
+    if (spent >= dailyCapUsd()) return { status: 429, error: 'Today’s limit for this channel is reached. Try again tomorrow.' }
   }
 
   // Paid calls are charged as they happen; the balance must cover a rough estimate before anything starts.
