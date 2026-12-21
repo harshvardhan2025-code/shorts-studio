@@ -23,6 +23,8 @@ One service runs the whole app: the Next.js server (pages, API routes and the pu
 | `GOOGLE_REDIRECT_URI` | `https://<name>.up.railway.app/api/oauth/youtube/callback` |
 | `YOUTUBE_API_KEY` | As on your machine |
 | `POLLINATIONS_API_KEY` | Text, voice, pictures and timings |
+| `POLLINATIONS_API_KEY_2` | Pro video clips only: a key allowed to spend the paid balance. If unset, Pro uses the key above, which fails with 402 unless it can spend paid balance |
+| `VIDEO_MAX_S` | Optional. Longest clip in seconds (2 to 10, default 10). `2` makes Pro clips 2 s each, for cheap tests; leave unset for real shorts |
 | `MAX_RENDERS` | Optional. How many videos may be assembled at once on this server. Default `1`; one render peaks near 500 MB and a 1 GB plan has room for one. Raise it after upgrading the plan |
 | `FFMPEG_THREADS` | Optional. Threads per video encode. Default `2`; more is faster but uses more memory |
 | `TEST_CREDITS` | Leave unset. `on` lets every signed-in user add up to 500 free credits at a time |
