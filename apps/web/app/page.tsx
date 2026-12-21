@@ -8,6 +8,7 @@ import { Flash } from './_components/Flash'
 import { GiftDialog } from './_components/GiftDialog'
 import { RunSetup } from './_components/RunSetup'
 import { lastTestRunId, testSetup } from '@/lib/test-runs'
+import { runSetup } from '@/lib/setup'
 import { fmt, platformName, profileReady } from './_lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +16,10 @@ export const dynamic = 'force-dynamic'
 export default async function Home({ searchParams }: { searchParams: Promise<{ yt_error?: string; gift?: string; welcome?: string; test?: string }> }) {
   const { yt_error, gift, welcome, test } = await searchParams
   const user = await currentUser()
-  const accounts = (await accountsOf(user.id)).map(toView)
+  const owned = await accountsOf(user.id)
+  const accounts = owned.map(toView)
+  // Each linked channel can start a run right from here, with the same cost preview as on its own pages.
+  const runSetups = new Map((await Promise.all(owned.map(async (a) => [a.id, await runSetup(user.id, a)] as const))))
   const configured = !!youtubeConfig()
   const gifted = accounts.find((a) => a.id === gift)
   const balance = gifted || welcome ? (await creditBalance(sharedDb(), user.id)) / 1e6 : 0
@@ -59,6 +63,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
                   <div className="small mute">{platformName(a.platform)}{a.handle ? ` · ${a.handle}` : ''}</div>
                 </div>
                 <span className={'pill dot ' + (a.status === 'connected' ? '' : 'warn')}>{a.status === 'connected' ? 'Connected' : a.status === 'disconnected' ? 'Not connected' : 'Reconnect needed'}</span>
+                <RunSetup {...runSetups.get(a.id)!} label="Run flow" />
               </div>
               <div className="cstats">
                 <div><span>Subscribers</span><b>{fmt(a.info.subscribers)}</b></div>
