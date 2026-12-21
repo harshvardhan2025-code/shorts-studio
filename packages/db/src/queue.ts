@@ -1,7 +1,7 @@
 import { and, eq, gt, lt, lte, sql } from 'drizzle-orm'
 import { UPLOAD_LEAD_MS } from '@shorts/core'
 import type { Db } from './client'
-import type { Post } from './repos'
+import { shortOwnedBy, type Post, type ShortOwner } from './repos'
 import { connectedAccounts, generatedShorts, scheduledPosts } from './schema'
 
 /**
@@ -57,14 +57,14 @@ export async function listUserPosts(db: Db, userId: string) {
   return rows.map((r) => ({ ...r.scheduled_posts, accountTitle: r.connected_accounts.title }))
 }
 
-export async function updateShort(db: Db, accountId: string, shortId: string, patch: Partial<typeof generatedShorts.$inferInsert>): Promise<void> {
-  await db.update(generatedShorts).set(patch).where(and(eq(generatedShorts.id, shortId), eq(generatedShorts.connectedAccountId, accountId)))
+export async function updateShort(db: Db, owner: ShortOwner, shortId: string, patch: Partial<typeof generatedShorts.$inferInsert>): Promise<void> {
+  await db.update(generatedShorts).set(patch).where(and(eq(generatedShorts.id, shortId), shortOwnedBy(owner)))
 }
 
 /** Marks a short as being remade. False if it is already being remade or is not waiting for one. */
-export async function claimRemake(db: Db, accountId: string, shortId: string): Promise<boolean> {
+export async function claimRemake(db: Db, owner: ShortOwner, shortId: string): Promise<boolean> {
   const rows = await db.update(generatedShorts).set({ state: 'remaking' })
-    .where(and(eq(generatedShorts.id, shortId), eq(generatedShorts.connectedAccountId, accountId), sql`${generatedShorts.state} in ('needs_attention', 'failed')`))
+    .where(and(eq(generatedShorts.id, shortId), shortOwnedBy(owner), sql`${generatedShorts.state} in ('needs_attention', 'failed')`))
     .returning({ id: generatedShorts.id })
   return rows.length > 0
 }

@@ -37,6 +37,8 @@ export function RunScreen({ initial, items, setup, connected, channel, canConnec
   const [picked, setPicked] = useState<Step | null>(null)
   const [why, setWhy] = useState<TopicCard | null>(null)
   const [script, setScript] = useState<ScriptInfo | null>(null)
+  const [retrying, setRetrying] = useState<string | null>(null)
+  const [retryError, setRetryError] = useState('')
   useEffect(() => setView(initial), [initial])
 
   useEffect(() => {
@@ -66,6 +68,14 @@ export function RunScreen({ initial, items, setup, connected, channel, canConnec
   }
   const step = picked ?? currentStep(view)
   const openScript = (s: RunShort) => setScript({ title: s.title, script: s.script, durationS: s.durationS, language: s.language, status: PROGRESS[s.state] ?? s.state })
+  // A short that could not be made starts again from its saved topic: topic discovery is not repeated.
+  async function retry(shortId: string) {
+    setRetrying(shortId); setRetryError('')
+    const r = await api('POST', view.test ? `/api/test-runs/shorts/${shortId}/remake` : `/api/accounts/${view.accountId}/shorts/${shortId}/remake`, { chips: [], notes: '' })
+    setRetrying(null)
+    if (r.ok) router.refresh()
+    else setRetryError(String((r.data as { error?: string }).error ?? 'Could not start the retry.'))
+  }
   const maxViews = Math.max(1, ...view.topics.map((t) => t.stats?.views30 ?? 0))
   const maxChannels = Math.max(1, ...view.topics.map((t) => t.stats?.channels ?? 0))
   const running = view.status === 'running'
@@ -128,7 +138,9 @@ export function RunScreen({ initial, items, setup, connected, channel, canConnec
               <div className="grow"><b>{s.title}</b><div className="small mute">{PROGRESS[s.state] ?? s.state}{s.error ? `: ${s.error}` : ''}</div></div>
               {running && !['ready', 'needs_attention', 'failed'].includes(s.state) && s.state !== 'queued' && <span className="spin" aria-hidden />}
               {s.script && <button type="button" className="btn secondary sm" onClick={() => openScript(s)}>See script</button>}
+              {!running && s.state === 'failed' && s.shortId && <button type="button" className="btn sm" disabled={retrying === s.shortId} onClick={() => void retry(s.shortId!)}>{retrying === s.shortId ? 'Starting…' : 'Try again'}</button>}
             </div>))}
+          {retryError && <div className="banner bad" role="alert"><span>{retryError}</span></div>}
         </div>)}
 
       {step === 'checks' && (

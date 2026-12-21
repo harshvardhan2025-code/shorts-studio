@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  ScriptSchema, scoreTopic, fingerprint, selectTopics, runChecks, hasFailure, redoStepFor, nextState, isAiGenerated,
+  ScriptSchema, ProScriptSchema, scoreTopic, fingerprint, selectTopics, runChecks, hasFailure, redoStepFor, nextState, isAiGenerated,
   BudgetError, PRO_CHECK_MAX_SECONDS, PRO_MAX_SECONDS, type Character, type ResearchReport, type Script, type Shot, type ShortState, type Topic, type CheckResult, type RedoStep, type UsageItem,
 } from '@shorts/core'
 import { Meter, ESTIMATE, type Providers, type SceneMedia, type WordTiming } from '@shorts/providers'
@@ -169,7 +169,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
       if (from === 'scripting') {
         short.state = 'scripting'; log(`${short.id} script`)
         script = (await retry(tries, () => meter.call('llm', ESTIMATE.llm, () => p.llm.json({
-          task: 'script', model: 'smart', schema: ScriptSchema, attempt: short.attempts + 1,
+          task: 'script', model: 'smart', schema: pro ? ProScriptSchema : ScriptSchema, attempt: short.attempts + 1,
           system: `Write a ${profile.language} vertical short script. Tone: ${profile.tone}. Audience: ${profile.audience}.`,
           prompt: `${topic.title}. Angle: ${topic.angle}. Hook idea: ${topic.hook}${pro ? ` LENGTH OVERRIDE (replaces the beat and word counts above): this short is at most ${PRO_MAX_SECONDS} seconds. Write the hook and exactly 3 or 4 beats, 35 to 50 spoken words in total.` : ''}${o.notes ? `\nChange this compared with the last version: ${o.notes}` : ''}`,
         })))).data

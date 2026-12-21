@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import {
-  cancelPost, claimPost, claimRemake, createPost, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
+  cancelPost, claimPost, claimRemake, createPost, getShort, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
   listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, unreadCount, updatePost, upsertAccount,
 } from './index'
 import { ensureDatabase, testUrl } from './testing'
@@ -141,6 +141,17 @@ describe('publishing queue', () => {
     expect(await ownsVideo(db, other.id, 'x.mp4')).toBe(false)
     expect(await claimRemake(db, acct.id, s!.id)).toBe(true)
     expect(await claimRemake(db, acct.id, s!.id)).toBe(false)
+  })
+  it('lets the owner of a test short, and only them, retry it', async () => {
+    const u = await ensureUser(db, 'test-owner@x.com')
+    const other = await ensureUser(db, 'test-other@x.com')
+    await saveRunShorts(db, { userId: u.id }, 'run-t', false, [{ title: 't', topicTitle: 't', state: 'failed', hook: '', description: '', hashtags: [], aiGenerated: true, costUsd: 0, checks: [] }])
+    const [s] = await listTestShorts(db, u.id)
+    expect(await getShort(db, { userId: other.id }, s!.id)).toBeUndefined()
+    expect(await claimRemake(db, { userId: other.id }, s!.id)).toBe(false)
+    expect((await getShort(db, { userId: u.id }, s!.id))?.id).toBe(s!.id)
+    expect(await claimRemake(db, { userId: u.id }, s!.id)).toBe(true)
+    expect(await claimRemake(db, { userId: u.id }, s!.id)).toBe(false)
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  ScriptSchema, wordCount, scoreTopic, fingerprint, selectTopics, assertBudget, BudgetError,
+  ScriptSchema, ProScriptSchema, wordCount, scoreTopic, fingerprint, selectTopics, assertBudget, BudgetError,
   nextState, runChecks, wrapCaption, hasFailure, redoStepFor, isAiGenerated, type Script, type Topic, type CheckInput,
 } from './index'
 
@@ -19,6 +19,12 @@ const topic = (id: string, title: string, score: number): Topic =>
   ({ id, title, angle: '', hook: '', score, sources: [], fingerprint: fingerprint(title) })
 
 describe('script schema', () => {
+  it('lets a Pro script have 3 or 4 beats, and still rejects 2 and 9', () => {
+    expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3].map(beat) })).success).toBe(true)
+    expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3, 4].map(beat) })).success).toBe(true)
+    expect(ProScriptSchema.safeParse(script({ beats: [1, 2].map(beat) })).success).toBe(false)
+    expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(beat) })).success).toBe(false)
+  })
   it('accepts 5-8 beats, rejects 4 and 9', () => {
     expect(ScriptSchema.safeParse(script()).success).toBe(true)
     expect(ScriptSchema.safeParse(script({ beats: [1, 2, 3, 4].map(beat) })).success).toBe(false)

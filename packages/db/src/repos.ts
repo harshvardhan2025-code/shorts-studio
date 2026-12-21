@@ -228,8 +228,14 @@ export async function listShorts(db: Db, accountId: string, opts: { filter?: Sho
   }
 }
 
-export async function getShort(db: Db, accountId: string, shortId: string): Promise<GeneratedShort | undefined> {
-  const [row] = await db.select().from(generatedShorts).where(and(eq(generatedShorts.id, shortId), eq(generatedShorts.connectedAccountId, accountId)))
+/** Who a short belongs to: a channel (its id), or a user while the short is a test short with no channel. */
+export type ShortOwner = string | { userId: string }
+export const shortOwnedBy = (o: ShortOwner) => (typeof o === 'string'
+  ? eq(generatedShorts.connectedAccountId, o)
+  : and(eq(generatedShorts.userId, o.userId), isNull(generatedShorts.connectedAccountId)))
+
+export async function getShort(db: Db, owner: ShortOwner, shortId: string): Promise<GeneratedShort | undefined> {
+  const [row] = await db.select().from(generatedShorts).where(and(eq(generatedShorts.id, shortId), shortOwnedBy(owner)))
   return row
 }
 

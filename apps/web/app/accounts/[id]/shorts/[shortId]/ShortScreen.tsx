@@ -164,7 +164,7 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
               <p className="small mute">Check YouTube Studio first: an interrupted upload may already be there.</p>
             </div>)}
 
-          {!test && (needsWork || item.status === 'failed') && (
+          {(needsWork || item.status === 'failed') && (
             <div className="card">
               <h2 className="sec-t">{item.status === 'failed' ? 'Try again' : 'What should change?'}</h2>
               {needsWork && (
@@ -178,9 +178,9 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
                   <p className="small mute">With no notes, only what the checks found is fixed. A remake costs the same as a new short.</p>
                 </>)}
               <div className="btns">
-                <button type="button" className="btn" disabled={busy} onClick={() => void act('POST', `/api/accounts/${item.accountId}/shorts/${item.id}/remake`, { chips, notes })}>
+                <button type="button" className="btn" disabled={busy} onClick={() => void act('POST', test ? `/api/test-runs/shorts/${item.id}/remake` : `/api/accounts/${item.accountId}/shorts/${item.id}/remake`, { chips, notes })}>
                   <Spin on={busy} />{item.status === 'failed' ? 'Retry' : 'Remake this short'}</button>
-                <button type="button" className="btn danger" onClick={() => open('discard')}>{item.status === 'failed' ? 'Dismiss' : 'Discard'}</button>
+                {!test && <button type="button" className="btn danger" onClick={() => open('discard')}>{item.status === 'failed' ? 'Dismiss' : 'Discard'}</button>}
               </div>
             </div>)}
         </div>

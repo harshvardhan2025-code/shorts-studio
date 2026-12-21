@@ -39,6 +39,9 @@ export const ScriptSchema = z.object({
   characters: z.array(CharacterSchema).max(5).optional(),
 })
 
+/** A Pro short is at most 20 s, so its script has 3 to 8 beats instead of 5 to 8. */
+export const ProScriptSchema = ScriptSchema.extend({ beats: z.array(BeatSchema).min(3).max(8) })
+
 export type Script = z.infer<typeof ScriptSchema>
 export type Beat = z.infer<typeof BeatSchema>
 export type Shot = z.infer<typeof ShotSchema>
