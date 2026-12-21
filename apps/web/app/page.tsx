@@ -24,7 +24,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
   const gifted = accounts.find((a) => a.id === gift)
   const balance = gifted || welcome ? (await creditBalance(sharedDb(), user.id)) / 1e6 : 0
   // With no channel yet, the home page offers a test run on today's trends.
-  const [setup, lastTest] = accounts.length === 0 ? await Promise.all([testSetup(user.id), lastTestRunId(user.id)]) : [undefined, null]
+  const [setup, lastTest] = await Promise.all([testSetup(user.id), lastTestRunId(user.id)])
   const first = user.name.split(' ')[0]
   const connect = configured
     ? <a className="btn" href="/api/oauth/youtube/start">Connect YouTube</a>
@@ -44,13 +44,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
       {setup && (
         <div className="card" style={{ marginBottom: 20 }}>
           <h2 className="sec-t">Try a test run</h2>
-          <p className="small mute">No channel needed. We make shorts from today’s top trends, and you watch and download them. {setup.perShort > 0 ? `About ${(3 * setup.perShort).toFixed(2)} credits for 3 shorts.` : 'Sample shorts, free.'}</p>
+          <p className="small mute">{accounts.length ? 'Not for posting. ' : 'No channel needed. '}We make shorts from today’s top trends, and you watch and download them. {setup.perShort > 0 ? `About ${(3 * setup.perShort).toFixed(2)} credits for 3 shorts.` : 'Sample shorts, free.'}</p>
           <div className="btns">
             <RunSetup {...setup} label="Start a test run" openOnLoad={test === '1'} />
             {lastTest && <Link className="btn secondary" href={`/test/${lastTest}`}>See your last test run</Link>}
           </div>
         </div>)}
-      {setup && <h2 className="sec-t" style={{ margin: '24px 0 12px' }}>Link a channel to post</h2>}
+      {setup && accounts.length === 0 && <h2 className="sec-t" style={{ margin: '24px 0 12px' }}>Link a channel to post</h2>}
 
       {accounts.length > 0 && (
         <div className="stack" style={{ marginBottom: 20 }}>
