@@ -135,7 +135,7 @@ export function RunScreen({ initial, items, setup, connected, channel, canConnec
           {view.shorts.length === 0 && <div className="empty"><h3>{running ? 'Waiting for topics' : 'No shorts were made'}</h3></div>}
           {view.shorts.map((s) => (
             <div key={s.topicTitle} className="card line">
-              <div className="grow"><b>{s.title}</b><div className="small mute">{PROGRESS[s.state] ?? s.state}{s.error ? `: ${s.error}` : ''}</div></div>
+              <div className="grow"><b>{s.title}</b><div className="small mute">{s.state === 'remaking' && s.step ? `Being remade: ${s.step}` : PROGRESS[s.state] ?? s.state}{s.error && s.state !== 'remaking' ? `: ${s.error}` : ''}</div></div>
               {running && !['ready', 'needs_attention', 'failed'].includes(s.state) && s.state !== 'queued' && <span className="spin" aria-hidden />}
               {s.script && <button type="button" className="btn secondary sm" onClick={() => openScript(s)}>See script</button>}
               {!running && s.state === 'failed' && s.shortId && <button type="button" className="btn sm" disabled={retrying === s.shortId} onClick={() => void retry(s.shortId!)}>{retrying === s.shortId ? 'Starting…' : 'Try again'}</button>}

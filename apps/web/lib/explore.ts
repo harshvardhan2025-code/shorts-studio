@@ -30,7 +30,8 @@ export function exploreTestWrapper(o: { niche: string; language: 'en' | 'hi' }, 
   const apiKey = process.env.YOUTUBE_API_KEY
   if (!model || !apiKey || process.env.DISCOVERY === 'off') return undefined
   return (base, log) => withExplore(base, {
-    profile: { niche: o.niche, audience: 'everyone', tone: 'friendly', language: o.language, keywords: [], bannedTopics: [] },
+    // No niche chosen: Explore starts from YouTube's most-popular chart instead of search terms.
+    profile: { niche: o.niche.trim() || 'whatever is popular in India today', audience: 'everyone', tone: 'friendly', language: o.language, keywords: [], bannedTopics: [], open: !o.niche.trim() },
     gemini: model,
     source: youtubeSource({ apiKey, language: o.language }),
     trends: () => fetchTrends('IN'),

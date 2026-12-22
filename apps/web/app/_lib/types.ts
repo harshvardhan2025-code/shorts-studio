@@ -42,6 +42,8 @@ export interface TopicCard {
 }
 export interface RunShort {
   topicTitle: string; shortId: string | null; title: string; state: string; script: Script | null; durationS: number | null; checks: Check[]; error: string | null; language: string
+  /** For a short being remade: what it is doing now, in words. */
+  step?: string | null
 }
 export interface RunView {
   id: string; accountId: string; /** A test run: no channel, watch and download only. */ test?: boolean; number: number; status: 'running' | 'done' | 'failed'; sample: boolean; basic: boolean; startedAt: string

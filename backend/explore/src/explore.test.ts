@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { confidenceOf, rankTopics } from './rank'
+import { confidenceOf, copiesATitle, rankTopics } from './rank'
+import { isAiMade } from './ai'
 import { parseTrends } from './trends'
 import { extractJsonText, makeGemini } from './gemini'
 import { explore } from './explore'
@@ -207,5 +208,128 @@ describe('explore', () => {
   it('fails plainly when nothing is found instead of inventing topics', async () => {
     const empty: VideoSource = { search: async () => [] }
     await expect(explore({ profile, brain, source: empty, trends: async () => [], ownChannelId: 'me', done: [] })).rejects.toThrow(/No recent videos/)
+  })
+})
+
+describe('no-niche mode', () => {
+  const popularVideos = Array.from({ length: 12 }, (_, n) => video(`t${n}`, `ch${n % 4}`, { title: `bhajan tune ${n}`, views: 500000 - n }))
+  const open = { niche: 'whatever is popular in India today', audience: 'everyone', language: 'hi' as const, tone: 'friendly', keywords: [], bannedTopics: [], open: true }
+  const seen: { terms: unknown[]; group?: boolean } = { terms: [] }
+  const brain: Brain = {
+    async terms(profile, popularNow) { seen.terms.push({ open: profile.open, titles: popularNow?.length }); return ['devotional shorts'] },
+    async names() { return [] },
+    async group({ profile, videos }) { seen.group = profile.open; return [group('naya bhakti geet', videos.map((v) => v.id), { kind: 'music' as const })] },
+    async pattern() { return 'p' },
+  }
+
+  it('starts from the most viewed Shorts, shows them to the model for terms, and tells the grouping step it is open', async () => {
+    const searched: string[] = []
+    const source: VideoSource = { search: async (t) => { searched.push(t); return [] }, popular: async () => popularVideos }
+    const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(seen.terms).toEqual([{ open: true, titles: 12 }])
+    expect(searched).toEqual(['devotional shorts', 'AI cartoon story Hindi'])
+    expect(seen.group).toBe(true)
+    expect(out.report.terms).toEqual(['Most viewed Shorts in India: 1 day, 1 week, 1 month', 'devotional shorts', 'AI cartoon story Hindi'])
+    expect(out.topics[0]!.kind).toBe('music')
+    expect(out.topics[0]!.evidence).toHaveLength(12)
+  })
+  it('uses the normal niche search when too few popular Shorts are found, and says so', async () => {
+    seen.terms = []
+    const source: VideoSource = { search: async () => popularVideos, popular: async () => popularVideos.slice(0, 3) }
+    const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(seen.terms).toEqual([{ open: false, titles: undefined }])
+    expect(seen.group).toBe(false)
+    expect(out.report.terms).toEqual(['devotional shorts'])
+    expect(out.report.notes.join(' ')).toMatch(/Only 3 popular/)
+  })
+  it('uses the normal search when the popular sample cannot be read', async () => {
+    const source: VideoSource = { search: async () => popularVideos, popular: async () => { throw new Error('quota') } }
+    const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(out.report.notes.join(' ')).toMatch(/could not be read: quota/)
+    expect(out.topics).toHaveLength(1)
+  })
+  it('is not used for a source that cannot list popular Shorts', async () => {
+    seen.terms = []
+    const source: VideoSource = { search: async () => popularVideos }
+    await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(seen.terms).toEqual([{ open: false, titles: undefined }])
+  })
+})
+
+describe('copied titles and poor fits', () => {
+  const videos = [video('a', 'c1', { title: 'Jungle Ka Nakli Raja Funny Animal Comedy' }), video('b', 'c2', { title: 'Sher aur chuhe ki dosti' })]
+  it('detects a topic title made mostly of one video title', () => {
+    expect(copiesATitle('Jungle Ka Nakli Raja', ['Jungle Ka Nakli Raja Funny Animal Comedy'])).toBe(true)
+    expect(copiesATitle('जंगल का नकली राजा', ['जंगल का नकली राजा 🦁 | Funny'])).toBe(true)
+    expect(copiesATitle('Raja ka naya taaj', ['Jungle Ka Nakli Raja Funny Animal Comedy'])).toBe(false)
+    expect(copiesATitle('Raja', ['Raja'])).toBe(false)
+  })
+  it('drops a topic that copies its own source and keeps the others', () => {
+    const out = rankTopics([group('Jungle Ka Nakli Raja', ['a']), group('Chuhe ka bada sapna', ['b'])], videos, { banned: [], trends: [], done: [] })
+    expect(out.map((t) => t.title)).toEqual(['Chuhe ka bada sapna'])
+  })
+  it('hides low-fit topics unless nothing else is left', () => {
+    const low = group('Alag baat', ['a'], { fit: 'low' as const })
+    expect(rankTopics([low, group('Theek baat', ['b'])], videos, { banned: [], trends: [], done: [] }).map((t) => t.title)).toEqual(['Theek baat'])
+    expect(rankTopics([low], videos, { banned: [], trends: [], done: [] }).map((t) => t.title)).toEqual(['Alag baat'])
+  })
+})
+
+describe('windows, AI-made videos and risers', () => {
+  const open = { niche: 'x', audience: 'everyone', language: 'hi' as const, tone: 'friendly', keywords: [], bannedTopics: [], open: true }
+  const mk = (n: number, over: Partial<Video> = {}) => video(`v${n}`, `ch${n % 5}`, { title: `bhajan ${n}`, views: 50000 + n, ...over })
+  const brain: Brain = { terms: async () => ['t'], names: async () => [], group: async ({ videos }) => [group('naya geet', videos.map((v) => v.id))], pattern: async () => 'p' }
+
+  it('reads the day, the week and the month, and keeps a video found in several windows once', async () => {
+    const asked: number[] = []
+    const same = Array.from({ length: 12 }, (_, n) => mk(n))
+    const source: VideoSource = { search: async () => [], popular: async (days) => { asked.push(days); return same } }
+    const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(asked).toEqual([1, 7, 30])
+    expect(out.report.videoCount).toBe(12)
+  })
+  it('carries on when one window fails and says which', async () => {
+    const same = Array.from({ length: 12 }, (_, n) => mk(n))
+    const source: VideoSource = { search: async () => [], popular: async (days) => { if (days === 1) throw new Error('quota'); return same } }
+    const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
+    expect(out.report.notes.join(' ')).toMatch(/last 1 day could not be read: quota/)
+    expect(out.topics).toHaveLength(1)
+  })
+  it('tells the model which videos say they are AI-made', async () => {
+    let seen: unknown[] = []
+    const vids = Array.from({ length: 12 }, (_, n) => mk(n, n < 3 ? { ai: true } : {}))
+    const source: VideoSource = { search: async () => [], popular: async () => vids }
+    await explore({ profile: open, brain: { ...brain, group: async (i) => { seen = i.videos; return [] } }, source, trends: async () => [], ownChannelId: '', done: [] }).catch(() => {})
+    expect((seen as { ai?: boolean }[]).filter((v) => v.ai).length).toBe(3)
+  })
+  it('keeps room for fast risers: a day-old video is not crowded out by bigger month-old ones', async () => {
+    const old = Array.from({ length: 150 }, (_, n) => mk(n, { views: 9_000_000 - n, ageDays: 25 }))
+    const riser = mk(999, { views: 2_000_000, ageDays: 0.5 })
+    let seen: { id: string }[] = []
+    const source: VideoSource = { search: async () => [], popular: async () => [...old, riser] }
+    await explore({ profile: open, brain: { ...brain, group: async (i) => { seen = i.videos; return [] } }, source, trends: async () => [], ownChannelId: '', done: [] }).catch(() => {})
+    expect(seen).toHaveLength(150)
+    expect(seen.some((v) => v.id === 'v999')).toBe(true)
+  })
+  it('marks topics backed mostly by AI-made videos', () => {
+    const vids = [video('h1', 'c1'), video('a1', 'c3', { ai: true }), video('a2', 'c4', { ai: true }), video('m1', 'c5', { ai: true }), video('m2', 'c6')]
+    const ranked = rankTopics([group('human', ['h1']), group('ai made', ['a1', 'a2']), group('half', ['m1', 'm2'])], vids, { banned: [], trends: [], done: [] })
+    expect(Object.fromEntries(ranked.map((x) => [x.title, x.aiMade]))).toEqual({ human: false, 'ai made': true, half: true })
+  })
+  it('mixes AI-made and real topics half and half, AI first, so any number picked is balanced', () => {
+    const vids = Array.from({ length: 12 }, (_, n) => video(`x${n}`, `c${n}`, { views: 1_000_000 - n, ai: n < 4 }))
+    const gs = vids.map((v, n) => group(`topic ${n}`, [v.id]))
+    const mixed = rankTopics(gs, vids, { banned: [], trends: [], done: [], mixAi: true })
+    expect(mixed.slice(0, 6).map((x) => x.aiMade)).toEqual([true, false, true, false, true, false])
+    // Three picked: two AI-made and one real. Four AI-made topics run out first; the rest are real.
+    expect(mixed.slice(0, 3).filter((x) => x.aiMade)).toHaveLength(2)
+    expect(mixed).toHaveLength(12)
+    expect(mixed.slice(8).every((x) => !x.aiMade)).toBe(true)
+  })
+  it('reads AI from what the creator wrote, not from words that only contain "ai"', () => {
+    expect(isAiMade('Jungle Ka Nakli Raja', 'A.K.P. AI CARTOON')).toBe(true)
+    expect(isAiMade('story #aicartoon #shorts')).toBe(true)
+    expect(isAiMade('made with Veo 3')).toBe(true)
+    expect(isAiMade('Ye kaisa hai said Rai', 'Maine Ram naam')).toBe(false)
   })
 })

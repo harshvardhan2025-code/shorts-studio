@@ -1,3 +1,4 @@
+import { remakeLabel } from './remake-progress'
 import { existsSync } from 'node:fs'
 import { isLocked, suggestSlots } from '@shorts/core'
 import { listPosts, listShorts, sharedDb, type AccountWithProfile, type Post } from '@shorts/db'
@@ -23,7 +24,7 @@ export async function library(account: AccountWithProfile): Promise<LibItem[]> {
     const failed = s.post ? undefined : posts.filter((p) => p.generatedShortId === s.id && p.status === 'failed').at(-1)
     const post = s.post ?? failed ?? null
     const [status, label, tone]: [LibItem['status'], string, LibItem['tone']] =
-      s.state === 'remaking' ? ['remaking', 'Being remade', '']
+      s.state === 'remaking' ? ['remaking', remakeLabel(s.id), '']
       : s.state === 'failed' ? ['failed', 'Could not be made', 'bad']
       : s.state !== 'ready' ? ['attention', 'Needs attention', 'warn']
       : failed ? ['attention', 'Upload failed', 'bad']

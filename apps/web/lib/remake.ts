@@ -6,6 +6,7 @@ import { remakeShort, type Short } from '@shorts/pipeline'
 import { diskStorage, ffmpegAvailable, makeProviders, sampleRenderer, videoDir } from '@shorts/providers'
 import type { Topic } from '@shorts/core'
 import { exploreTestWrapper, exploreWrapper, testExploreOn } from './explore'
+import { clearRemakeStep, noteRemakeStep } from './remake-progress'
 import { limitRenders } from './render-limit'
 import { shortRow } from './shorts'
 import { basicEstimateUsd, basicWrapper, creditMultiplier, proAvailable, proEstimateUsd, shortCapUsd } from './video'
@@ -70,7 +71,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
       const short: Short = await remakeShort(
         { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
         topic, providers,
-        { capUsdPerShort: shortCapUsd(wasPro), pro: wasPro ? 1 : 0, recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined },
+        { capUsdPerShort: shortCapUsd(wasPro), pro: wasPro ? 1 : 0, recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined, log: (m) => noteRemakeStep(shortId, m) },
       )
       await recordUsage(db, uid, { accountId: account?.id, runId: row.runId },
         short.usage.map((u) => ({ ...u, shortKey: short.id, shortTitle: short.topic.title, ok: short.state === 'ready' })), creditMultiplier())
@@ -93,6 +94,8 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
     } catch (e) {
       console.error('remake failed', e)
       await updateShort(db, owner, shortId, { state: row.state, error: e instanceof Error ? e.message : String(e) })
+    } finally {
+      clearRemakeStep(shortId)
     }
   })()
   return { ok: true }

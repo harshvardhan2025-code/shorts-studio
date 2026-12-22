@@ -61,7 +61,7 @@ export function ShortScreen({ item, prevId, nextId, connected, language, channel
       {error && !ask && <div className="banner bad">{error}</div>}
       {post?.error && <div className="banner bad"><span>{post.error}</span></div>}
       {item.status === 'failed' && <div className="banner bad"><span>This short could not be made. {item.error} The other shorts in the run are not affected.</span></div>}
-      {item.status === 'remaking' && <div className="banner"><span><span className="spin" /> Being remade. This takes a couple of minutes; you are told when it is ready.</span></div>}
+      {item.status === 'remaking' && <div className="banner"><span><span className="spin" /> {item.label}. This takes a couple of minutes; you are told when it is ready.</span></div>}
 
       <div className="watch">
         <div>

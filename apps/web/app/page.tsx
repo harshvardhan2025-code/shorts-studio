@@ -63,7 +63,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
                   <div className="small mute">{platformName(a.platform)}{a.handle ? ` · ${a.handle}` : ''}</div>
                 </div>
                 <span className={'pill dot ' + (a.status === 'connected' ? '' : 'warn')}>{a.status === 'connected' ? 'Connected' : a.status === 'disconnected' ? 'Not connected' : 'Reconnect needed'}</span>
-                <RunSetup {...runSetups.get(a.id)!} label="Run flow" />
+                <span className="btns" style={{ flexWrap: 'nowrap' }}>
+                  <Link className="btn secondary" href={`/accounts/${a.id}`}>Open {a.title}</Link>
+                  <RunSetup {...runSetups.get(a.id)!} label="Run flow" />
+                </span>
               </div>
               <div className="cstats">
                 <div><span>Subscribers</span><b>{fmt(a.info.subscribers)}</b></div>
@@ -86,7 +89,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
 
       {accounts.length > 0 ? (
         <div className="btns">
-          {accounts.map((a, n) => <Link key={a.id} className={n === 0 ? 'btn' : 'btn secondary'} href={`/accounts/${a.id}`}>Open {a.title}</Link>)}
           {configured ? <a className="btn secondary" href="/api/oauth/youtube/start">Add a YouTube channel</a> : <button className="btn secondary" disabled>Add a YouTube channel</button>}
           <button className="btn secondary" disabled title="Coming soon">Connect Instagram</button>
         </div>

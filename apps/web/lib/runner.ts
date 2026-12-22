@@ -49,7 +49,7 @@ async function begin(uid: string, target: { account: AccountWithProfile } | { te
     : (await listTestShorts(db, uid)).map((s) => s.topicTitle)
   const wrap = account
     ? exploreWrapper(account, done)
-    : testExploreOn() ? exploreTestWrapper({ niche: p.niche, language: p.language === 'hi' ? 'hi' : 'en' }, done) : undefined
+    : testExploreOn() ? exploreTestWrapper({ niche: test?.niche?.trim() ?? '', language: p.language === 'hi' ? 'hi' : 'en' }, done) : undefined
   // Basic video (voice, pictures, captions) on top of Explore's scripts, when Pollinations is set up.
   const media = await basicWrapper(!!wrap)
 

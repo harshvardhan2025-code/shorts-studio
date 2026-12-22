@@ -1,3 +1,4 @@
+import { remakeLabel } from './remake-progress'
 import { existsSync } from 'node:fs'
 import { creditBalance, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
 import type { RunSetupProps } from '@/app/_components/RunSetup'
@@ -24,7 +25,7 @@ export async function testLibrary(uid: string): Promise<LibItem[]> {
   const runNo = new Map(runs.map((r) => [r.id, r.number]))
   return rows.map((s): LibItem => {
     const [status, label, tone]: [LibItem['status'], string, LibItem['tone']] =
-      s.state === 'remaking' ? ['remaking', 'Being remade', '']
+      s.state === 'remaking' ? ['remaking', remakeLabel(s.id), '']
       : s.state === 'failed' ? ['failed', 'Could not be made', 'bad']
       : s.state !== 'ready' ? ['attention', 'Needs attention', 'warn']
       : ['ready', 'Checks passed', '']

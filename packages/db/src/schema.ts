@@ -16,6 +16,8 @@ export const users = pgTable('users', {
   name: text('name').notNull().default(''),
   /** Google account id. Null only for the pre-sign-in local user. */
   googleSub: text('google_sub').unique(),
+  /** scrypt hash ("salt:key", hex) for email + password sign-in. Null for Google-only users. */
+  passwordHash: text('password_hash'),
   /** Which optional notifications the user wants. Needs-attention and access problems are always sent. */
   notifyPrefs: jsonb('notify_prefs').$type<{ ready?: boolean; posted?: boolean }>().notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

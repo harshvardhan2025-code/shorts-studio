@@ -1,4 +1,5 @@
 import { parseDuration } from '@shorts/accounts'
+import { isAiMade } from './ai'
 import type { Video, VideoSource } from './types'
 
 export const LOOKBACK_DAYS = 14
@@ -23,31 +24,43 @@ export function youtubeSource(o: { token?: () => Promise<string>; /** Public dat
     return json
   }
 
-  return {
-    async search(term) {
-      const key = `${region}:${o.language}:${term.toLowerCase()}`
-      const hit = cache.get(key)
-      if (hit && now() - hit.at < CACHE_MS) return hit.videos
-
-      const found = await get('search', {
-        part: 'snippet', q: term, type: 'video', videoDuration: 'short', order: 'viewCount', maxResults: '50',
-        publishedAfter: new Date(now() - LOOKBACK_DAYS * 864e5).toISOString(), regionCode: region, relevanceLanguage: o.language,
-      })
-      const ids: string[] = found.items?.map((i: any) => i.id.videoId) ?? []
-      if (!ids.length) return []
-      const details: any[] = (await get('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') })).items ?? []
-      const channels = [...new Set(details.map((v) => v.snippet.channelId as string))]
-      const subs = new Map<string, number | null>()
-      for (const c of (await get('channels', { part: 'statistics', id: channels.join(',') })).items ?? []) {
+  /** Adds each channel's subscriber count and drops anything over the Shorts length. */
+  async function withChannels(details: any[]): Promise<Video[]> {
+    const channels = [...new Set(details.map((v) => v.snippet.channelId as string))]
+    const subs = new Map<string, number | null>()
+    // The channels call takes 50 ids at most.
+    for (let i = 0; i < channels.length; i += 50) {
+      for (const c of (await get('channels', { part: 'statistics', id: channels.slice(i, i + 50).join(',') })).items ?? []) {
         subs.set(c.id, c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount))
       }
-      const videos: Video[] = details.map((v) => ({
-        id: v.id, title: v.snippet.title, channelId: v.snippet.channelId, channel: v.snippet.channelTitle,
-        views: Number(v.statistics.viewCount ?? 0), subs: subs.get(v.snippet.channelId) ?? null,
-        ageDays: +((now() - Date.parse(v.snippet.publishedAt)) / 864e5).toFixed(1), seconds: parseDuration(v.contentDetails.duration),
-      })).filter((v) => v.seconds <= MAX_SECONDS)
-      cache.set(key, { at: now(), videos })
-      return videos
-    },
+    }
+    return details.map((v): Video => ({
+      id: v.id, title: v.snippet.title, channelId: v.snippet.channelId, channel: v.snippet.channelTitle,
+      views: Number(v.statistics.viewCount ?? 0), subs: subs.get(v.snippet.channelId) ?? null,
+      ageDays: +((now() - Date.parse(v.snippet.publishedAt)) / 864e5).toFixed(1), seconds: parseDuration(v.contentDetails.duration),
+      ai: isAiMade(v.snippet.title, v.snippet.channelTitle, v.snippet.description, (v.snippet.tags ?? []).join(' ')),
+    })).filter((v) => v.seconds <= MAX_SECONDS)
+  }
+
+  /** One search (100 quota units), then the details of what it found. No keyword means the most viewed of any topic. */
+  async function find(key: string, q: string | undefined, days: number): Promise<Video[]> {
+    const hit = cache.get(key)
+    if (hit && now() - hit.at < CACHE_MS) return hit.videos
+    const found = await get('search', {
+      part: 'snippet', ...(q ? { q } : {}), type: 'video', videoDuration: 'short', order: 'viewCount', maxResults: '50',
+      publishedAfter: new Date(now() - days * 864e5).toISOString(), regionCode: region, relevanceLanguage: o.language,
+    })
+    const ids: string[] = found.items?.map((i: any) => i.id.videoId) ?? []
+    if (!ids.length) return []
+    const details: any[] = (await get('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(',') })).items ?? []
+    const videos = await withChannels(details)
+    cache.set(key, { at: now(), videos })
+    return videos
+  }
+
+  return {
+    search: (term) => find(`${region}:${o.language}:${term.toLowerCase()}`, term, LOOKBACK_DAYS),
+    // YouTube has no Shorts chart (its most-popular chart is trailers and songs), so ask for the most viewed Shorts with no keyword.
+    popular: (days) => find(`${region}:${o.language}:popular:${days}`, undefined, days),
   }
 }

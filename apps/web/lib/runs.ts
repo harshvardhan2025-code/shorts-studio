@@ -1,3 +1,4 @@
+import { remakeStepOf } from './remake-progress'
 import { getRunRow, getTestRunRow, listRunSummaries, listShorts, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
 import type { RunResult, Short } from '@shorts/pipeline'
 import { costOf, testKey } from './runner'
@@ -51,7 +52,7 @@ function topicCards(result: RunResult): TopicCard[] {
     const recent = insight?.evidence.filter((e) => e.ageDays <= 30) ?? []
     return {
       id: t.id, title: t.title, angle: t.angle, hook: t.hook, picked: picked.has(t.title), score: t.score, sources: t.sources,
-      tags: insight ? [...(insight.timely ? ['Rising'] : []), insight.fit === 'high' ? 'Matches niche' : null, insight.kind === 'meme' ? 'Meme' : null].filter((x): x is string => !!x) : [],
+      tags: insight ? [...(insight.timely ? ['Rising'] : []), insight.fit === 'high' ? 'Matches niche' : null, insight.kind === 'meme' ? 'Meme' : null, insight.kind === 'music' ? 'Music' : null, insight.aiMade ? 'AI-made trend' : null, insight.evidence.some((e) => e.ageDays <= 1.5) ? 'Rising today' : null].filter((x): x is string => !!x) : [],
       stats: insight ? {
         views30: recent.reduce((a, e) => a + e.views, 0), channels: insight.channels, fit: insight.fit,
         freshDays: insight.evidence.length ? Math.min(...insight.evidence.map((e) => e.ageDays)) : null,
@@ -84,6 +85,7 @@ export async function runView(owner: Owner, runId: string): Promise<RunView | un
       topicTitle, shortId: s?.id ?? null, title: s?.title ?? r?.script?.title ?? topicTitle, state,
       script: ((s?.script ?? r?.script) as RunShort['script']) ?? null,
       durationS: s?.durationS ?? r?.durationS ?? null, checks: (s?.checks ?? r?.checks ?? []) as RunShort['checks'],
+      step: state === 'remaking' && s ? remakeStepOf(s.id) : null,
       error: s?.error ?? r?.error ?? null, language: (live?.profile.language ?? (row?.profile as { language?: string } | undefined)?.language) === 'hi' ? 'Hindi' : 'English',
     }
   })

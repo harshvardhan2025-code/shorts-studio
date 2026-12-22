@@ -151,7 +151,7 @@ async function produceShort(profile: Profile, topic: Topic, p: Providers, o: Run
   const log = o.log ?? (() => {})
   const meter = new Meter(o.capUsdPerShort)
   const tries = o.retries ?? 3
-  const short: Short = { id: `short-${topic.id}`, topic, state: 'queued', attempts: 0, checks: [], aiGenerated: false, costUsd: 0, usage: meter.usage }
+  const short: Short = { id: `short-${topic.id}`, topic, pro: pro && !!p.sceneClips, state: 'queued', attempts: 0, checks: [], aiGenerated: false, costUsd: 0, usage: meter.usage }
   shorts.push(short)
 
   let script: Script | undefined

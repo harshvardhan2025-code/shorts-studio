@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { currentUser, youtubeConfig } from '@/lib/accounts'
 import { runView } from '@/lib/runs'
 import { testLibrary, testSetup } from '@/lib/test-runs'
+import { AutoRefresh } from '../../_components/AutoRefresh'
 import { RunScreen } from '../../accounts/[id]/runs/[runId]/RunScreen'
 
 export const dynamic = 'force-dynamic'
@@ -13,5 +14,6 @@ export default async function TestRun({ params }: { params: Promise<{ runId: str
   const view = await runView({ userId: user.id }, runId)
   if (!view) notFound()
   const [items, setup] = await Promise.all([testLibrary(user.id), testSetup(user.id)])
-  return <main className="wrap"><RunScreen key={runId} initial={view} items={items.filter((i) => i.runId === runId)} setup={setup} connected={false} channel="" canConnect={!!youtubeConfig()} /></main>
+  const remaking = view.shorts.some((s) => s.state === 'remaking')
+  return <main className="wrap">{remaking && <AutoRefresh />}<RunScreen key={runId} initial={view} items={items.filter((i) => i.runId === runId)} setup={setup} connected={false} channel="" canConnect={!!youtubeConfig()} /></main>
 }

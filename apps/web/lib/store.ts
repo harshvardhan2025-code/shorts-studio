@@ -38,7 +38,7 @@ export const activeRun = (accountId: string) => [...runs.values()].find((r) => r
 /** Turn a pipeline log line into one of the UI's stage names. */
 export function stageOf(msg: string): string {
   // Choosing topics is automatic, so enrich, discover and select all show as Discover.
-  if (['enrich', 'discover', 'select', 'terms', 'search', 'names', 'trends', 'group', 'study'].includes(msg)) return 'Discover'
+  if (['enrich', 'discover', 'select', 'popular', 'terms', 'search', 'names', 'trends', 'group', 'study'].includes(msg)) return 'Discover'
   if (msg === 'done') return 'Done'
   return /check/.test(msg) ? 'Checks' : 'Generate'
 }
