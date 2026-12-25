@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@shorts/core": "workspace:*",
+    "@shorts/prompts": "workspace:*",
     "@shorts/providers": "workspace:*"
   },
   "devDependencies": {

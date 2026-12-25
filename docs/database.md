@@ -14,7 +14,9 @@ users  1 ──< connected_accounts  1 ──1 channel_profiles  1 ──< past_
 |---|---|---|
 | `users` | email, plan, credits balance | Login and billing only. Nothing creative. |
 | `connected_accounts` | one row per YouTube channel or Instagram account: platform, external id, handle, title, **encrypted** OAuth tokens, scopes, status, platform stats snapshot | Unique per (user, platform, external id). A user may have any number. |
-| `channel_profiles` | name, niche, audience, tone, language, keywords, banned topics, shorts per run, schedule (cadence and slots), niche embedding, which fields were autofilled | **Exactly one per account**, enforced by a unique foreign key in the database itself. |
+| `channel_profiles` | name, niche, audience, tone, language, keywords, banned topics, shorts per run, default run settings (`default_settings`, any subset of the run settings), schedule (cadence and slots), niche embedding, which fields were autofilled | **Exactly one per account**, enforced by a unique foreign key in the database itself. |
+| `user_settings` | the settings the user chose in their last run (`last_settings`) | One row per user, removed with the user. Only fills the next run's form. |
+| `voice_samples` | a user's own voice for narration: the audio itself (`bytea`, mono 24 kHz mp3, 5 to 30 s), language, recorded or uploaded, the time they confirmed it is theirs, the on/off switch and the "where to use it" note | One row per user and language, removed with the user. The audio is only returned to its owner. |
 | `past_topics` | title and fingerprint of topics already made | Unique per (profile, fingerprint). Used to avoid repeats within 30 days. |
 
 ### Rules the code and tests guarantee

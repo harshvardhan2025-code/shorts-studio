@@ -24,6 +24,8 @@ const GEMINI = { input_tokens: 0.75 / 1e6, output_tokens: 3.75 / 1e6 }
 /** Pollinations prices: checked 17 Dec 2026 against gen.pollinations.ai/audio/models and /image/models (1 pollen = $1). */
 export const PRICES: Record<string, Partial<Record<UsageUnit, number>>> = {
   'zyphra/zonos3-mini': { audio_tokens: 0.000005 },
+  'elevenlabs/eleven-v4': { audio_tokens: 0.00008 },
+  'elevenlabs/eleven-v4-turbo': { audio_tokens: 0.00004 },
   'microsoft/mai-voice-2.1-flash': { audio_tokens: 0.00001125 },
   'microsoft/mai-voice-2.1': { audio_tokens: 0.0000165 },
   'openai/tts-1': { audio_tokens: 0.000015 },

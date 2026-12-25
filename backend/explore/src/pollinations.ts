@@ -1,3 +1,4 @@
+import { jsonReply } from '@shorts/prompts'
 import { extractJsonText, type Gemini, type GeminiUsage } from './gemini'
 
 /**
@@ -43,7 +44,7 @@ export function makePollinationsText(o: {
           body: JSON.stringify({
             model,
             // The schema is also written into the prompt, for models that do not enforce response_format.
-            messages: [{ role: 'user', content: `${prompt}\n\nReply with JSON only, matching this JSON schema:\n${JSON.stringify(schema)}` }],
+            messages: [{ role: 'user', content: `${prompt}${jsonReply(schema)}` }],
             response_format: { type: 'json_schema', json_schema: { name: 'reply', schema } },
           }),
         }).catch((e: unknown) => new Response(JSON.stringify({ error: { message: e instanceof Error ? e.message : String(e) } }), { status: NO_REPLY }))

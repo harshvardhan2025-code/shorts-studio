@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fromRoot } from '@shorts/core/paths'
+import { ffmpegBin } from './ffmpeg-find'
 import type { Renderer, Storage } from './types'
 
 /**
@@ -16,7 +17,6 @@ const FONTS = [
   '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Helvetica.ttc',
 ].filter((f): f is string => !!f)
 
-export const ffmpegBin = () => process.env.FFMPEG_PATH || 'ffmpeg'
 
 function run(args: string[]): Promise<void> {
   return new Promise((res, rej) => {
@@ -28,9 +28,6 @@ function run(args: string[]): Promise<void> {
   })
 }
 
-// Asked on every page view, so the check (it starts the program) runs once per server start.
-let ffmpegFound: Promise<boolean> | undefined
-export const ffmpegAvailable = (): Promise<boolean> => (ffmpegFound ??= run(['-version']).then(() => true, () => false))
 
 const wrap = (s: string, w = 20) => {
   const lines: string[] = []; let cur = ''

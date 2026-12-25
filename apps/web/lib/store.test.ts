@@ -1,30 +1,57 @@
 import { describe, expect, it } from 'vitest'
-import { makeProviders } from '@shorts/providers'
-import { startRun, type RunRecord } from './store'
+import { decideRun, getRun, setRunMode, startRun, stopRun } from './store'
 
-const profile = { name: 'n', niche: 'animals', audience: 'all', tone: 'friendly', language: 'en' as const, bannedTopics: [] }
+const profile = { name: 'T', niche: 'tech', audience: 'everyone', tone: 'friendly', language: 'en' as const, bannedTopics: [] }
+const until = async (f: () => boolean, ms = 20000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 20)) } }
+const start = (mode: 'auto' | 'ask', extra: { timeoutMs?: number } = {}) =>
+  startRun({ mode, accountId: `test:store-${Math.random()}`, profile, n: 2, recent: [], onDone: async () => {}, ...extra })
 
-describe('saving a run while it is still going', () => {
-  it('checkpoints from the start, with topics and finished shorts, before the run ends', async () => {
-    const seen: { status: string; topics: number; ready: number }[] = []
-    const order: string[] = []
-    await new Promise<void>((done) => {
-      startRun({
-        accountId: 'a1', profile, n: 2, recent: [],
-        // Keep the test off ffmpeg and the disk.
-        wrap: (base) => ({ ...base, renderer: makeProviders().renderer, storage: makeProviders().storage }),
-        onCheckpoint: async (r: RunRecord) => {
-          await new Promise((res) => setTimeout(res, 2)) // a slow database must not reorder or outlive the final save
-          seen.push({ status: r.status, topics: r.result.topics.length, ready: r.result.shorts.filter((s) => s.state === 'ready').length })
-          order.push('checkpoint')
-        },
-        onDone: async () => { order.push('done') },
-        onFinish: async () => { order.push('finish'); done() },
-      })
-    })
-    expect(seen[0]).toEqual({ status: 'running', topics: 0, ready: 0 })
-    expect(seen.some((s) => s.topics > 0 && s.ready === 0)).toBe(true)
-    expect(seen.some((s) => s.status === 'running' && s.ready === 1)).toBe(true)
-    expect(order.slice(-2)).toEqual(['done', 'finish'])
+// With ffmpeg installed each short renders a real placeholder mp4, one at a time, which can take several seconds under load.
+describe('a run that waits for the user after discovery', { timeout: 30_000 }, () => {
+  it('Auto makes the chosen topics without waiting', async () => {
+    const rec = start('auto')
+    await until(() => rec.status !== 'running')
+    expect(rec.status).toBe('done')
+    expect(rec.result.shorts).toHaveLength(2)
+    expect(rec.steps.map((s) => s.key)).toContain('review')
+  })
+  it('Ask waits with awaiting set, then makes only the topics the user picks', async () => {
+    const rec = start('ask')
+    await until(() => rec.awaiting === 'topics')
+    expect(rec.result.shorts).toHaveLength(0)
+    expect(rec.result.topics.length).toBeGreaterThanOrEqual(2)
+    expect(decideRun(rec.id, [rec.result.topics[1]!.id, 'nope'])).toBe(true)
+    await until(() => rec.status !== 'running')
+    expect(rec.awaiting).toBeUndefined()
+    expect(rec.result.shorts.map((s) => s.topic.id)).toEqual([rec.result.topics[1]!.id])
+    expect(rec.planned).toBe(1)
+    expect(decideRun(rec.id, [])).toBe(false)
+  })
+  it('switching to Auto while it waits continues with the topics it chose', async () => {
+    const rec = start('ask')
+    await until(() => rec.awaiting === 'topics')
+    expect(setRunMode(rec.id, 'auto')).toBe(true)
+    await until(() => rec.status !== 'running')
+    expect(rec.result.shorts).toHaveLength(2)
+  })
+  it('an empty answer stops the run with nothing made, and a forgotten run stops by itself', async () => {
+    const a = start('ask')
+    await until(() => a.awaiting === 'topics')
+    decideRun(a.id, [])
+    await until(() => a.status !== 'running')
+    expect(a.result.shorts).toHaveLength(0)
+    expect(a.result.stopped).toMatch(/stopped the run/)
+    const b = start('ask', { timeoutMs: 50 })
+    await until(() => b.status !== 'running')
+    expect(b.result.shorts).toHaveLength(0)
+    expect(getRun(b.id)?.awaiting).toBeUndefined()
+  })
+  it('Stop ends the run at its next step, and a finished run cannot be stopped', async () => {
+    const rec = start('auto')
+    expect(stopRun(rec.id)).toBe(true)
+    await until(() => rec.status !== 'running')
+    expect(rec.result.stoppedKind).toBe('user')
+    expect(rec.result.shorts.filter((s) => s.state === 'ready')).toHaveLength(0)
+    expect(stopRun(rec.id)).toBe(false)
   })
 })

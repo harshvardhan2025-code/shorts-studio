@@ -16,4 +16,4 @@ export const isAiMade = (...parts: (string | undefined)[]): boolean => {
 }
 
 /** Search term added in no-niche mode so videos made the same way (AI voice and pictures) are always in the pool. */
-export const AI_TERM = { hi: 'AI cartoon story Hindi', en: 'AI cartoon story' } as const
+export const AI_TERM = { hi: 'AI animation Hindi', en: 'AI animation' } as const

@@ -1,3 +1,4 @@
+import { FILL_SYSTEM } from '@shorts/prompts'
 import { z } from 'zod'
 import type { LLM } from '@shorts/providers'
 
@@ -43,7 +44,7 @@ export async function suggestProfile(c: ChannelSignals, llm?: LLM): Promise<Prof
 
   const { data } = await llm.json({
     task: 'fill', model: 'fast', schema: FillSchema,
-    system: 'From a YouTube channel, infer a short niche (2-5 words), the target audience, and the tone of voice. Use only what the text supports.',
+    system: FILL_SYSTEM,
     prompt: JSON.stringify({ title: c.title, description: c.description, recentVideoTitles: c.recentTitles }),
   })
   return { ...out, niche: data.niche, audience: data.audience, tone: data.tone, language: data.language ?? out.language, source: 'channel+ai' }

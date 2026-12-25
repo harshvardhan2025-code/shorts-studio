@@ -59,7 +59,7 @@ export function youtubeSource(o: { token?: () => Promise<string>; /** Public dat
   }
 
   return {
-    search: (term) => find(`${region}:${o.language}:${term.toLowerCase()}`, term, LOOKBACK_DAYS),
+    search: (term, days = LOOKBACK_DAYS) => find(`${region}:${o.language}:${days}:${term.toLowerCase()}`, term, days),
     // YouTube has no Shorts chart (its most-popular chart is trailers and songs), so ask for the most viewed Shorts with no keyword.
     popular: (days) => find(`${region}:${o.language}:popular:${days}`, undefined, days),
   }

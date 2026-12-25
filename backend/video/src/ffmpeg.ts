@@ -1,7 +1,5 @@
 import { spawn } from 'node:child_process'
-import { ffmpegBin } from '@shorts/providers'
-
-const ffprobeBin = () => process.env.FFPROBE_PATH || 'ffprobe'
+import { ffmpegBin, ffprobeBin } from '@shorts/providers'
 
 function exec(bin: string, args: string[], cwd?: string): Promise<string> {
   return new Promise((res, rej) => {
@@ -11,7 +9,12 @@ function exec(bin: string, args: string[], cwd?: string): Promise<string> {
     p.stderr.on('data', (d) => { err += d })
     p.on('error', () => rej(new Error(`${bin} not found. Install ffmpeg or set FFMPEG_PATH / FFPROBE_PATH.`)))
     // No exit code means the system killed it, which on a small server almost always means out of memory.
-    p.on('close', (c, sig) => (c === 0 ? res(out) : rej(new Error(`${bin} ${c === null ? `was killed (${sig ?? 'no signal'}), probably out of memory` : `failed (code ${c})`}: ${err.slice(-400)}`.trim()))))
+    p.on('close', (c, sig) => {
+      if (c === 0) return res(out)
+      // A build without libass has no `ass` filter. ffmpeg then names the subtitle file as a bad option and the error's tail points at the audio filters, so say what is really missing.
+      if (/No option name near '[^']*\.ass'|No such filter: 'ass'/.test(err)) return rej(new Error(`${bin} has no "ass" filter (built without libass), so captions cannot be drawn. Use an ffmpeg built with libass (Mac: brew install ffmpeg-full; Debian/Ubuntu: apt install ffmpeg), or set FFMPEG_PATH and FFPROBE_PATH.`))
+      rej(new Error(`${bin} ${c === null ? `was killed (${sig ?? 'no signal'}), probably out of memory` : `failed (code ${c})`}: ${err.slice(-400)}`.trim()))
+    })
   })
 }
 

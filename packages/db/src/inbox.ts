@@ -3,7 +3,8 @@ import type { Db } from './client'
 import { connectedAccounts, notifications, postMetrics, scheduledPosts, users } from './schema'
 
 export type Notification = typeof notifications.$inferSelect
-export type NotificationKind = 'ready' | 'attention' | 'posted' | 'run_blocked' | 'access'
+/** `research`: nothing trending matched the user's idea, so its topics were researched on the web. */
+export type NotificationKind = 'ready' | 'attention' | 'posted' | 'run_blocked' | 'access' | 'research'
 export interface NotificationInput { kind: NotificationKind; title: string; detail?: string; actionLabel: string; href: string; dedupeKey: string }
 
 /** Stores one message per event. Ready and posted respect the user's choice; problems are always sent. */

@@ -1,0 +1,1 @@
+ALTER TABLE "channel_profiles" ALTER COLUMN "shorts_per_run" SET DEFAULT 1;

@@ -6,13 +6,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./paths": "./src/paths.ts",
-    "./publishing": "./src/publishing.ts"
+    "./publishing": "./src/publishing.ts",
+    "./eta": "./src/eta.ts",
+    "./flags": "./src/flags.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@shorts/prompts": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

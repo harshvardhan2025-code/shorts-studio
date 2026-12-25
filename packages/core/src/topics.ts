@@ -1,3 +1,5 @@
+import type { TopicKind } from './formats'
+
 export interface Topic {
   id: string
   title: string
@@ -6,6 +8,8 @@ export interface Topic {
   score: number
   sources: string[]
   fingerprint: string
+  /** Format of the short (news, explainer, story...). Missing on older topics: written as a story, as before. */
+  kind?: TopicKind
 }
 
 export interface ScoreParts { momentum: number; fit: number; saturation: number; freshness: number }

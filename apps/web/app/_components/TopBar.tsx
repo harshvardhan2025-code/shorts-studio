@@ -39,15 +39,15 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
     window.location.assign('/welcome')
   }
 
-  const on = (href: string) => (href === '/' ? path === '/' || path.startsWith('/accounts') || path.startsWith('/calendar') : href === '/settings' ? path.startsWith('/settings') || path.startsWith('/usage') : path.startsWith(href)) ? 'on' : ''
+  const on = (href: string) => (href === '/' ? path === '/' || path.startsWith('/accounts') || path.startsWith('/calendar') : path.startsWith(href)) ? 'on' : ''
   return (
     <header className="top"><div className="in">
       <Link href={user ? '/' : '/welcome'} className="brand">Shorts Studio</Link>
       {user && (
         <nav className="toplinks" aria-label="Main">
           <Link href="/" className={on('/')}>Home</Link>
-          <Link href="/analytics" className={on('/analytics')}>Analytics</Link>
-          <Link href="/settings" className={on('/settings')}>Settings</Link>
+          {/* Analytics and the all-channels calendar are about channels: shown once one is linked. */}
+          {linked && <Link href="/analytics" className={on('/analytics')}>Analytics</Link>}
         </nav>)}
       <span className="sp" />
       {sample && <span className="mode" title="No AI or video keys are connected, so topics and shorts are placeholders">Sample data mode</span>}
@@ -62,14 +62,14 @@ export function TopBar({ user, balance, linked, unread, sample }: TopBarProps) {
             {menu && (
               <div className="pop">
                 <div className="who"><b>{user.name || 'Signed in'}</b><div className="tiny mute">{user.email}</div></div>
-                <Link href="/calendar">Calendar, all channels</Link>
+                {linked && <Link href="/calendar">Calendar, all channels</Link>}
+                {/* Settings lives only here, in the account menu. */}
                 <Link href="/settings">Settings</Link>
                 <Link href="/usage">Credits and usage</Link>
                 <button type="button" className="btn subtle sm" onClick={() => void logout()}>Log out</button>
               </div>)}
           </div>
         </>)}
-      {!user && <a className="chip" href="/api/auth/google/start">Log in</a>}
     </div>
       <Dialog open={panel} onClose={() => setPanel(false)} title="Notifications" side>
         {notes === null ? <p className="mute">Loading…</p> : notes.length === 0 ? <p className="mute">Nothing yet. You will be told here when shorts are ready or something needs you.</p> : (

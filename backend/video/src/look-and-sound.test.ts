@@ -66,9 +66,10 @@ describe('sound', () => {
 })
 
 describe('config', () => {
-  it('uses the steadier English voice and both sound layers by default, and obeys the off switches', () => {
+  it('uses the cloned base voice, ElevenLabs for premium, and both sound layers by default, and obeys the off switches', () => {
     const c = basicConfig({})
-    expect(c.voice.en).toEqual({ model: 'microsoft/mai-voice-2.1', voice: 'en-US-Jasper' })
+    expect(c.voice.base.model).toBe('zyphra/zonos3-mini')
+    expect(c.voice.premium.model).toBe('elevenlabs/eleven-v4')
     expect(c.sound).toEqual({ sfx: true, music: true })
     expect(basicConfig({ SFX: 'off', MUSIC: 'off' }).sound).toEqual({ sfx: false, music: false })
   })

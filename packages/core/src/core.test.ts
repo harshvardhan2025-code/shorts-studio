@@ -22,7 +22,8 @@ describe('script schema', () => {
   it('lets a Pro script have 3 or 4 beats, and still rejects 2 and 9', () => {
     expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3].map(beat) })).success).toBe(true)
     expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3, 4].map(beat) })).success).toBe(true)
-    expect(ProScriptSchema.safeParse(script({ beats: [1, 2].map(beat) })).success).toBe(false)
+    expect(ProScriptSchema.safeParse(script({ beats: [1, 2].map(beat) })).success).toBe(true)
+    expect(ProScriptSchema.safeParse(script({ beats: [1].map(beat) })).success).toBe(false)
     expect(ProScriptSchema.safeParse(script({ beats: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(beat) })).success).toBe(false)
   })
   it('accepts 5-8 beats, rejects 4 and 9', () => {

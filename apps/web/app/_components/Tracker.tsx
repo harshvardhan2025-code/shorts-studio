@@ -1,8 +1,8 @@
 import type { RunView } from '../_lib/types'
 
-export const STEPS = ['discover', 'generate', 'checks', 'schedule'] as const
+export const STEPS = ['input', 'discover', 'generate', 'checks', 'schedule'] as const
 export type Step = (typeof STEPS)[number]
-const LABEL: Record<Step, string> = { discover: 'Discover', generate: 'Generate', checks: 'Checks', schedule: 'Schedule' }
+export const LABEL: Record<Step, string> = { input: 'Input', discover: 'Discover', generate: 'Generate', checks: 'Checks', schedule: 'Schedule' }
 
 /** The step a run is at now. */
 export function currentStep(v: RunView): Step {
@@ -12,10 +12,21 @@ export function currentStep(v: RunView): Step {
   return v.shorts.some((s) => s.state === 'checking') ? 'checks' : 'generate'
 }
 
+/** The steps this run shows: a test run has no schedule step. */
+export const stepsFor = (v: Pick<RunView, 'test'>): readonly Step[] => (v.test ? STEPS.filter((s) => s !== 'schedule') : STEPS)
+
+/** The step after `s`, when the run has already reached it (so the user can move on with a button, not only the tracker). */
+export function nextStep(v: RunView, s: Step): Step | null {
+  const steps = stepsFor(v)
+  const i = steps.indexOf(s)
+  const next = steps[i + 1]
+  return next && steps.indexOf(next) <= steps.indexOf(currentStep(v)) ? next : null
+}
+
 /** Four steps in one rounded bar, as in the design. Each says its state in words; clickable only when `onPick` is given. */
 export function Tracker({ view, shown, onPick }: { view: RunView; shown?: Step; onPick?: (s: Step) => void }) {
   const now = currentStep(view)
-  const steps: readonly Step[] = view.test ? STEPS.filter((s) => s !== 'schedule') : STEPS
+  const steps = stepsFor(view)
   const at = steps.indexOf(now)
   const running = view.status === 'running'
   return (
@@ -23,11 +34,12 @@ export function Tracker({ view, shown, onPick }: { view: RunView; shown?: Step; 
       {steps.map((s, i) => {
         const done = i < at
         const active = i === at
-        const word = done ? 'Done' : active ? (running ? 'In progress' : view.status === 'failed' ? 'Stopped' : 'Your turn') : 'Up next'
+        const word = s === 'input' ? 'Your choices' : done ? 'Done' : active ? (running ? 'In progress' : view.status === 'failed' ? 'Stopped' : 'Your turn') : 'Up next'
         const body = (
           <>
+            {/* suppressHydrationWarning: the Dark Reader extension adds attributes to inline SVG before React hydrates. */}
             <span className="c" aria-hidden="true">
-              {done ? <svg width="13" height="13" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}
+              {done ? <svg width="13" height="13" viewBox="0 0 16 16" suppressHydrationWarning><path suppressHydrationWarning d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}
             </span>
             <span className="t"><b>{LABEL[s]}</b><small>{word}</small></span>
           </>)

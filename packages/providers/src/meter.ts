@@ -10,10 +10,14 @@ export class Meter {
   spent = 0
   audit: AuditRow[] = []
   usage: UsageItem[] = []
+  /** Estimates of calls in flight. Counted by the budget check so parallel calls cannot together overshoot the cap. */
+  reserved = 0
   constructor(public capUsd: number) {}
   async call<T extends { usd?: number; usage?: UsageItem[] }>(provider: string, estimateUsd: number, fn: () => Promise<T>): Promise<T> {
-    assertBudget({ spent: this.spent, estimate: estimateUsd, cap: this.capUsd, label: `${provider} cap` })
-    const res = await fn()
+    assertBudget({ spent: this.spent + this.reserved, estimate: estimateUsd, cap: this.capUsd, label: `${provider} cap` })
+    this.reserved += estimateUsd
+    let res: T
+    try { res = await fn() } finally { this.reserved -= estimateUsd }
     const usd = res.usd ?? 0
     this.spent += usd
     this.audit.push({ provider, usd, at: new Date().toISOString() })

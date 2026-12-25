@@ -4,14 +4,16 @@ import { basename, join } from 'node:path'
 import { claimRemake, creditBalance, getShort, notify, recordUsage, sharedDb, updateShort, type AccountWithProfile } from '@shorts/db'
 import { remakeShort, type Short } from '@shorts/pipeline'
 import { diskStorage, ffmpegAvailable, makeProviders, sampleRenderer, videoDir } from '@shorts/providers'
-import type { Topic } from '@shorts/core'
+import { resolveSettings, type ShortSettingsInput, type Topic } from '@shorts/core'
 import { exploreTestWrapper, exploreWrapper, testExploreOn } from './explore'
 import { clearRemakeStep, noteRemakeStep } from './remake-progress'
 import { limitRenders } from './render-limit'
+import { channelSettings, withSettings } from './settings'
 import { shortRow } from './shorts'
-import { basicEstimateUsd, basicWrapper, creditMultiplier, proAvailable, proEstimateUsd, shortCapUsd } from './video'
+import { basicEstimateUsd, basicWrapper, concurrency, creditMultiplier, premiumVoiceAvailable, premiumVoiceExtraUsd, proAvailable, proEstimateUsd, shortCapUsd } from './video'
 
-export interface RemakeRequest { chips: string[]; notes: string }
+/** `settings`: what to change for this remake (tone, audience, language); anything left out keeps the channel's or the default. */
+export interface RemakeRequest { chips: string[]; notes: string; settings?: ShortSettingsInput }
 export type RemakeResult = { ok: true } | { error: string; status: number; code?: 'credits'; needed?: number; balance?: number }
 
 const CHIP_NOTES: Record<string, string> = {
@@ -35,12 +37,16 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
   const topic = row.topic as unknown as Topic | null
   if (!topic) return { status: 409, error: 'This short was made before remake was added. Discard it and run again.' }
 
-  const language = account ? (account.profile.language === 'hi' ? 'hi' : 'en') : (row.script as { language?: string } | null)?.language === 'hi' ? 'hi' : 'en'
-  const wrap = account ? exploreWrapper(account, []) : testExploreOn() ? exploreTestWrapper({ niche: '', language }, []) : undefined
+  // A test short keeps the language it was written in unless the request says otherwise.
+  const wrote = (row.script as { language?: string } | null)?.language === 'hi' ? 'hi' : 'en'
+  const s = account ? channelSettings(account, req.settings) : resolveSettings({ language: wrote }, req.settings)
+  const run = account ? withSettings(account, s) : undefined
+  const wrap = run ? exploreWrapper(run, []) : testExploreOn() ? exploreTestWrapper({ niche: '', language: s.language, tone: s.tone, audience: s.audience }, []) : undefined
   const slower = req.chips.includes('Slower voice')
-  const media = await basicWrapper(!!wrap, slower ? 0.9 : undefined)
+  if (s.premiumVoice && !premiumVoiceAvailable()) return { status: 400, error: 'Premium voices need POLLINATIONS_API_KEY_2 (a key allowed to spend paid balance). Switch them off or add the key.' }
+  const media = await basicWrapper(!!wrap, slower ? 0.9 : undefined, s.premiumVoice, { owner: uid, language: s.language })
   const wasPro = !!(row.topic as { pro?: boolean } | null)?.pro && proAvailable()
-  const need = media ? (wasPro ? proEstimateUsd() : basicEstimateUsd()) : 0
+  const need = media ? (wasPro ? proEstimateUsd() : basicEstimateUsd()) + (s.premiumVoice ? premiumVoiceExtraUsd() : 0) : 0
   if (need > 0) {
     const balance = (await creditBalance(db, uid)) / 1e6
     if (balance < need) return { status: 402, code: 'credits', needed: need, balance, error: 'Not enough credits to remake this short.' }
@@ -55,7 +61,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
   ].filter(Boolean).join(' ')
 
   void (async () => {
-    const p = account ? account.profile : { name: 'Test run', niche: 'whatever is trending today', audience: 'everyone', tone: 'friendly', language, bannedTopics: [] as string[] }
+    const p = run ? run.profile : { name: 'Test run', niche: 'whatever is trending today', audience: s.audience, tone: s.tone, language: s.language, bannedTopics: [] as string[] }
     const attempt = `remake-${Date.now().toString(36)}`
     try {
       const base = makeProviders()
@@ -69,9 +75,9 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
       const explored = wrap ? wrap(base, () => {}) : base
       const providers = limitRenders(media ? media(explored) : explored)
       const short: Short = await remakeShort(
-        { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone || 'friendly', language: p.language === 'hi' ? 'hi' : 'en', bannedTopics: p.bannedTopics },
+        { name: p.name, niche: p.niche, audience: p.audience, tone: p.tone, language: s.language, bannedTopics: p.bannedTopics },
         topic, providers,
-        { capUsdPerShort: shortCapUsd(wasPro), pro: wasPro ? 1 : 0, recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined, log: (m) => noteRemakeStep(shortId, m) },
+        { settings: s, myVoice: media?.myVoice, concurrency: concurrency(), capUsdPerShort: shortCapUsd(wasPro), pro: wasPro ? 1 : 0, recentFingerprints: [], notes, seedSalt: req.chips.includes('Change the pictures') ? attempt : undefined, log: (m) => noteRemakeStep(shortId, m) },
       )
       await recordUsage(db, uid, { accountId: account?.id, runId: row.runId },
         short.usage.map((u) => ({ ...u, shortKey: short.id, shortTitle: short.topic.title, ok: short.state === 'ready' })), creditMultiplier())

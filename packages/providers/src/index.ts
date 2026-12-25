@@ -9,3 +9,4 @@ export function makeProviders(): Providers {
   return makeFakeProviders()
 }
 export * from './sample-video'
+export * from './ffmpeg-find'

@@ -1,4 +1,6 @@
-export { basicConfig, type BasicConfig, type Voice } from './config'
+export { basicConfig, type BasicConfig } from './config'
+export { prepareSample, promptMatch, SampleError, VOICE_PROMPTS, SAMPLE_MIN_S, SAMPLE_MAX_S } from './voice-sample'
+export { BASE_VOICES, PREMIUM_VOICES, NARRATOR, pickVoice, cueFor, type BaseVoice, type PremiumVoice, type VoiceEntry } from './voices'
 export { makePollinations, type Pollinations, type HeardWord } from './pollinations'
 export { alignWords, buildAss } from './captions'
 export { withBasic, basicVoice, basicImages, basicSceneClips, basicRenderer, type BasicDeps } from './basic'

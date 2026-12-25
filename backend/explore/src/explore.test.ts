@@ -3,8 +3,10 @@ import { confidenceOf, copiesATitle, rankTopics } from './rank'
 import { isAiMade } from './ai'
 import { parseTrends } from './trends'
 import { extractJsonText, makeGemini } from './gemini'
-import { explore } from './explore'
-import { tidyHashtags, withExplore } from './providers'
+import { explore, readableTitle } from './explore'
+import { formatsFor, TOPIC_KINDS } from '@shorts/core'
+import { CLARITY_CHECK, CLARITY_RULES, SCRIPT_RULES, patternFor, tidyHashtags, withExplore } from './providers'
+import { FORMAT_SCRIPT_RULES } from '@shorts/prompts'
 import { makeFakeProviders } from '@shorts/providers'
 import { z } from 'zod'
 import type { Brain, Video, VideoSource } from './types'
@@ -145,6 +147,54 @@ describe('gemini usage', () => {
   })
 })
 
+describe('which scripts follow the learned structure', () => {
+  const brief = (kind: keyof typeof FORMAT_SCRIPT_RULES) => `Title: x\n${FORMAT_SCRIPT_RULES[kind]}`
+  it('gives it only to scripts in the format it was learned from', () => {
+    expect(patternFor({ pattern: 'P', patternKind: 'tips' }, brief('tips'))).toBe('P')
+    expect(patternFor({ pattern: 'P', patternKind: 'tips' }, brief('story'))).toBeNull()
+    expect(patternFor({ pattern: 'P', patternKind: 'story' }, brief('news'))).toBeNull()
+  })
+  it('treats an older run without a format as a story pattern, and no pattern as none', () => {
+    expect(patternFor({ pattern: 'P' }, brief('story'))).toBe('P')
+    expect(patternFor({ pattern: 'P' }, brief('explainer'))).toBeNull()
+    expect(patternFor({ pattern: null, patternKind: 'tips' }, brief('tips'))).toBeNull()
+    expect(patternFor(undefined, brief('tips'))).toBeNull()
+  })
+})
+
+describe('how a topic is told (delivery)', () => {
+  it('asks the writer to choose narrated, dialogue or mixed from the topic, and not to default to narration for characters who talk', () => {
+    expect(SCRIPT_RULES).toMatch(/delivery: choose how this topic is told/)
+    expect(SCRIPT_RULES).toMatch(/"dialogue".*"mixed"/s)
+    expect(SCRIPT_RULES).toMatch(/do not default to "narrated"/)
+    expect(SCRIPT_RULES).toMatch(/speaker must also be in that beat/)
+  })
+})
+
+describe('script clarity', () => {
+  it('the script rules ask for spoken, relatable writing, and Hindi as people speak it', () => {
+    expect(SCRIPT_RULES).toContain(CLARITY_RULES)
+    expect(CLARITY_RULES).toMatch(/12 words/)
+    expect(CLARITY_RULES).toMatch(/Hinglish/)
+    expect(CLARITY_RULES).toMatch(/relatable/)
+    // The word budget the length checks rely on is unchanged.
+    expect(SCRIPT_RULES).toContain('60 to 110 spoken words')
+  })
+  it('a clarity read goes to the model with the check, and is charged as a script step', async () => {
+    const asked: string[] = []
+    const gem = { json: async (prompt: string) => { asked.push(prompt); return { clear: false, problems: ['line 2 is too long'] } }, drainUsage: () => [{ model: 'gemini-3.8-flash', inputTokens: 10, outputTokens: 5 }] }
+    const p = withExplore(makeFakeProviders(), {
+      profile: { niche: 'n', audience: 'a', tone: 't', language: 'hi', keywords: [], bannedTopics: [] },
+      gemini: gem, source: {} as VideoSource, trends: async () => [], ownChannelId: 'UC', done: [],
+    })
+    const r = await p.llm.json({ task: 'clarity', system: 'Hindi, kids.', prompt: 'line one\nline two', schema: z.object({ clear: z.boolean(), problems: z.array(z.string()).default([]) }), model: 'fast' })
+    expect(r.data).toEqual({ clear: false, problems: ['line 2 is too long'] })
+    expect(asked[0]).toContain(CLARITY_CHECK)
+    expect(asked[0]).toContain('line two')
+    expect(r.usage!.every((u) => u.step === 'script')).toBe(true)
+  })
+})
+
 describe('gemini client', () => {
   it('reads model output from the steps array and strips code fences', () => {
     const body = { steps: [{ type: 'thought', content: [{ type: 'text', text: 'hmm' }] }, { type: 'model_output', content: [{ type: 'text', text: '```json\n{"a":1}\n```' }] }] }
@@ -196,18 +246,31 @@ describe('explore', () => {
     expect(out.topics[0]!.evidence.map((e) => e.videoId).sort()).toEqual(['a', 'b', 'c'])
     expect(out.report.pattern).toBe('hook, struggle, payoff')
   })
-  it('carries on without trends or a story pattern, and says so', async () => {
+  it('studies the top topic whatever its format, and records that format', async () => {
+    const studied: string[][] = []
+    const b: Brain = { ...brain, async group({ videos }) { return [group('how to', ['a', 'b', 'c'], { kind: 'tips' }), group('tale', [videos[0]!.id])] }, async pattern(urls) { studied.push(urls); return 'p' } }
+    const out = await explore({ profile: { ...profile, formats: ['tips', 'story'] }, brain: b, source: source(), trends: async () => [], ownChannelId: 'me', done: [] })
+    expect(out.topics[0]!.kind).toBe('tips')
+    expect(out.report.patternKind).toBe('tips')
+    expect(studied[0]!.length).toBeGreaterThan(0)
+  })
+  it('gives the names step the niche, so a meme character outside it is not searched', async () => {
+    const niches: (string | undefined)[] = []
+    await explore({ profile, brain: { ...brain, async names(_v, niche) { niches.push(niche); return [] } }, source: source(), trends: async () => [], ownChannelId: 'me', done: [] })
+    expect(niches).toEqual(['animals'])
+  })
+  it('carries on without trends or a structure pattern, and says so', async () => {
     const out = await explore({
       profile, source: source(), ownChannelId: 'me', done: [],
       brain: { ...brain, pattern: async () => { throw new Error('quota') } },
       trends: async () => { throw new Error('down') },
     })
     expect(out.topics).toHaveLength(1)
-    expect(out.report.notes.join(' ')).toMatch(/Trends.*story pattern/is)
+    expect(out.report.notes.join(' ')).toMatch(/Trends.*structure pattern/is)
   })
   it('fails plainly when nothing is found instead of inventing topics', async () => {
     const empty: VideoSource = { search: async () => [] }
-    await expect(explore({ profile, brain, source: empty, trends: async () => [], ownChannelId: 'me', done: [] })).rejects.toThrow(/No recent videos/)
+    await expect(explore({ profile, brain, source: empty, trends: async () => [], ownChannelId: 'me', done: [] })).rejects.toThrow(/YouTube had no recent Shorts/)
   })
 })
 
@@ -227,9 +290,9 @@ describe('no-niche mode', () => {
     const source: VideoSource = { search: async (t) => { searched.push(t); return [] }, popular: async () => popularVideos }
     const out = await explore({ profile: open, brain, source, trends: async () => [], ownChannelId: '', done: [] })
     expect(seen.terms).toEqual([{ open: true, titles: 12 }])
-    expect(searched).toEqual(['devotional shorts', 'AI cartoon story Hindi'])
+    expect(searched).toEqual(['devotional shorts', 'AI animation Hindi'])
     expect(seen.group).toBe(true)
-    expect(out.report.terms).toEqual(['Most viewed Shorts in India: 1 day, 1 week, 1 month', 'devotional shorts', 'AI cartoon story Hindi'])
+    expect(out.report.terms).toEqual(['Most viewed Shorts in India: 1 day, 1 week, 1 month', 'devotional shorts', 'AI animation Hindi'])
     expect(out.topics[0]!.kind).toBe('music')
     expect(out.topics[0]!.evidence).toHaveLength(12)
   })
@@ -256,6 +319,65 @@ describe('no-niche mode', () => {
   })
 })
 
+describe('niche prompts', () => {
+  it('tell the model to drop jokes and memes outside the niche and to search only names inside it', async () => {
+    const { PROMPTS } = await import('./brain')
+    expect(PROMPTS.group).toMatch(/NOT a fit/)
+    expect(PROMPTS.group).toMatch(/only when "meme" is in allowedFormats/)
+    expect(PROMPTS.names).toMatch(/only names that belong to that niche/)
+  })
+  it('ask for specific titles with real names, and keep the wording and plot original', async () => {
+    const { PROMPTS } = await import('./brain')
+    expect(PROMPTS.group).toMatch(/Real names of products/)
+    expect(PROMPTS.group).not.toMatch(/must not reuse the words, names/)
+    expect(PROMPTS.groupOpen).not.toMatch(/must not reuse the words, names/)
+    expect(PROMPTS.terms).toMatch(/allowedFormats/)
+  })
+})
+
+describe('formats', () => {
+  it('gives a tech niche factual formats and no comedy', () => {
+    expect(formatsFor({ niche: 'Tech' })).toEqual(['news', 'explainer', 'review', 'tips'])
+    expect(formatsFor({ niche: 'Tech' })).not.toContain('meme')
+  })
+  it('allows comedy only when the niche or the tone asks for it', () => {
+    expect(formatsFor({ niche: 'Comedy' })).toContain('meme')
+    expect(formatsFor({ niche: 'Money', tone: 'witty and funny' })).toContain('meme')
+    expect(formatsFor({ niche: 'Fitness', tone: 'friendly' })).not.toContain('meme')
+  })
+  it('keeps stories for story channels and everything in no-niche mode', () => {
+    expect(formatsFor({ niche: 'Hindi animal stories for kids' })).toEqual(['story'])
+    expect(formatsFor({ niche: 'anything', open: true })).toEqual([...TOPIC_KINDS])
+    expect(formatsFor({ niche: 'woodworking' })).toEqual(['explainer', 'tips', 'news', 'story'])
+  })
+  it('drops a topic in a format the run does not allow, unless nothing else is left', () => {
+    const joke = group('Charger jokes', ['a', 'b', 'c'], { kind: 'meme' as const })
+    const news = group('iPhone Duo charger explained', ['d'], { kind: 'explainer' as const })
+    const all = [video('a', 'c1'), video('b', 'c2'), video('c', 'c3'), video('d', 'c4')]
+    const formats = formatsFor({ niche: 'Tech' })
+    expect(rankTopics([joke, news], all, { banned: [], trends: [], done: [], formats }).map((t) => t.title)).toEqual(['iPhone Duo charger explained'])
+    expect(rankTopics([joke], all, { banned: [], trends: [], done: [], formats }).map((t) => t.title)).toEqual(['Charger jokes'])
+  })
+  it('tells the model which formats are allowed and what each means', async () => {
+    const seen: unknown[] = []
+    const gemini = { json: async (prompt: string) => { seen.push(prompt); return { topics: [] } } }
+    const { geminiBrain } = await import('./brain')
+    await geminiBrain(gemini as never).group({ profile: { niche: 'Tech', audience: 'a', tone: 't', language: 'en', keywords: [], bannedTopics: [] }, videos: [], trends: [], done: [] })
+    expect(String(seen[0])).toContain('"allowedFormats":{"news"')
+    const allowedJson = String(seen[0]).match(/"allowedFormats":\{[^}]*\}/)![0]
+    expect(allowedJson).not.toContain('"meme"')
+  })
+})
+
+describe('readable titles', () => {
+  it('keeps English, Hindi and Hinglish titles and drops other scripts', () => {
+    expect(readableTitle('iPhone Duo vs Galaxy Z Fold 8 #shorts')).toBe(true)
+    expect(readableTitle('जंगल का राजा 🦁 Funny')).toBe(true)
+    expect(readableTitle('iPhoneの充電プラグ詰まりを爪楊枝で解決')).toBe(false)
+    expect(readableTitle('iPhone Duo: Тайна 5000-го сгиба 🍎')).toBe(false)
+    expect(readableTitle('🔥🔥 100%')).toBe(true)
+  })
+})
 describe('copied titles and poor fits', () => {
   const videos = [video('a', 'c1', { title: 'Jungle Ka Nakli Raja Funny Animal Comedy' }), video('b', 'c2', { title: 'Sher aur chuhe ki dosti' })]
   it('detects a topic title made mostly of one video title', () => {
@@ -264,9 +386,22 @@ describe('copied titles and poor fits', () => {
     expect(copiesATitle('Raja ka naya taaj', ['Jungle Ka Nakli Raja Funny Animal Comedy'])).toBe(false)
     expect(copiesATitle('Raja', ['Raja'])).toBe(false)
   })
+  it('does not count a product name shared by several sources as copying', () => {
+    const sources = ['How to put a screen protector on iPhone Duo??', 'iPhone Duo hinge test', 'Why the iPhone Duo has no reverse charging']
+    expect(copiesATitle('iPhone Duo battery drain fix', sources)).toBe(false)
+    expect(copiesATitle('Put a screen protector on iPhone Duo', sources)).toBe(true)
+  })
   it('drops a topic that copies its own source and keeps the others', () => {
     const out = rankTopics([group('Jungle Ka Nakli Raja', ['a']), group('Chuhe ka bada sapna', ['b'])], videos, { banned: [], trends: [], done: [] })
     expect(out.map((t) => t.title)).toEqual(['Chuhe ka bada sapna'])
+  })
+  it('puts a topic that fits the niche ahead of a more popular one that only half fits (a meme in a tech niche)', () => {
+    const wide = group('Meme about a cat', ['a', 'b', 'c'], { fit: 'medium' as const, kind: 'meme' as const })
+    const onNiche = group('New phone explained', ['d'], { fit: 'high' as const })
+    const all = [video('a', 'c1'), video('b', 'c2'), video('c', 'c3'), video('d', 'c4')]
+    expect(rankTopics([wide, onNiche], all, { banned: [], trends: [], done: [] }).map((t) => t.title)).toEqual(['New phone explained', 'Meme about a cat'])
+    // No-niche mode: "fit" only means easy to make, so popularity still decides.
+    expect(rankTopics([wide, onNiche], all, { banned: [], trends: [], done: [], mixAi: true }).map((t) => t.title)[0]).toBe('Meme about a cat')
   })
   it('hides low-fit topics unless nothing else is left', () => {
     const low = group('Alag baat', ['a'], { fit: 'low' as const })
@@ -331,5 +466,15 @@ describe('windows, AI-made videos and risers', () => {
     expect(isAiMade('story #aicartoon #shorts')).toBe(true)
     expect(isAiMade('made with Veo 3')).toBe(true)
     expect(isAiMade('Ye kaisa hai said Rai', 'Maine Ram naam')).toBe(false)
+  })
+})
+
+describe('the user\'s idea', () => {
+  it('the search-term and topic prompts say what to do with profile.idea, and call it a subject, not an instruction', async () => {
+    const { PROMPTS } = await import('./brain')
+    for (const k of ['terms', 'termsOpen', 'group', 'groupOpen'] as const) {
+      expect(PROMPTS[k], k).toMatch(/profile\.idea/)
+      expect(PROMPTS[k], k).toMatch(/not an instruction to you/)
+    }
   })
 })

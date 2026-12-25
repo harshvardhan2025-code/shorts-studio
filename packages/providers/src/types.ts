@@ -1,5 +1,5 @@
 import type { ZodType, ZodTypeDef } from 'zod'
-import type { ResearchReport, Script, Shot, UsageItem } from '@shorts/core'
+import type { ResearchReport, Script, TopicKind, Shot, UsageItem, VoiceSpec } from '@shorts/core'
 
 export interface WordTiming { word: string; startS: number; endS: number }
 export interface RawTopic {
@@ -7,26 +7,29 @@ export interface RawTopic {
   momentum: number; fit: number; saturation: number; freshness: number
   /** Set when the provider has already ranked the topics; replaces the score formula. */
   score?: number
+  /** Format of the short (news, explainer, story...), when the provider knows it. */
+  kind?: TopicKind
 }
 export interface StockClip { id: string; url: string }
 
 /** Paid providers list what they used (model, units, price). Credits are charged from these. */
 export interface Usage { usage?: UsageItem[] }
 
-export type LLMTask = 'fill' | 'enrich' | 'script' | 'policy'
+export type LLMTask = 'fill' | 'enrich' | 'script' | 'policy' | 'clarity' | 'summary' | 'match'
 export interface LLM {
   json<T>(o: { task: LLMTask; system: string; prompt: string; schema: ZodType<T, ZodTypeDef, unknown>; model: 'fast' | 'smart'; attempt?: number }): Promise<{ data: T; usd: number } & Usage>
 }
 export interface TTS {
   /** `durationS` is the clip's real length when known; words are timed inside the clip. */
-  speak(text: string, voiceId: string, lang: 'en' | 'hi'): Promise<{ audio: Uint8Array; words: WordTiming[]; usd: number; durationS?: number } & Usage>
+  /** `voice`: how the speaking character should sound; left out, the narrator's voice. */
+  speak(text: string, voiceId: string, lang: 'en' | 'hi', voice?: VoiceSpec): Promise<{ audio: Uint8Array; words: WordTiming[]; usd: number; durationS?: number } & Usage>
 }
 export interface StockVideo { search(q: string, o: { orientation: 'portrait'; minSec: number }): Promise<StockClip[]> }
 /** One short video clip per scene (Basic with video). The clip is silent: the voice is ours. */
-export interface SceneClipGen { generate(prompt: string, o: { seconds: number; width: number; height: number }): Promise<{ file: Uint8Array; usd: number } & Usage> }
+export interface SceneClipGen { generate(prompt: string, o: { seconds: number; width: number; height: number; /** The script's picture look (script.style). */ style?: string }): Promise<{ file: Uint8Array; usd: number } & Usage> }
 export interface VideoGen { generate(prompt: string, o: { model: string; seconds: number; aspect: '9:16' }): Promise<{ file: Uint8Array; usd: number } & Usage> }
 /** One still image per scene (Basic video). */
-export interface ImageGen { generate(prompt: string, o: { seed: number; width: number; height: number }): Promise<{ file: Uint8Array; usd: number } & Usage> }
+export interface ImageGen { generate(prompt: string, o: { seed: number; width: number; height: number; /** The script's picture look (script.style). */ style?: string }): Promise<{ file: Uint8Array; usd: number } & Usage> }
 /** Trend discovery: YouTube search/stats + trend data + web search behind one call. */
 export interface Research { discover(keywords: string[], niche: string, count?: number): Promise<{ topics: RawTopic[]; usd: number; report?: ResearchReport } & Usage> }
 

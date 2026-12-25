@@ -16,6 +16,7 @@
     "@shorts/db": "workspace:*",
     "@shorts/explore": "workspace:*",
     "@shorts/pipeline": "workspace:*",
+    "@shorts/prompts": "workspace:*",
     "@shorts/providers": "workspace:*",
     "@shorts/video": "workspace:*",
     "drizzle-orm": "catalog:",

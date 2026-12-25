@@ -1,8 +1,10 @@
+import { clipRequest, imageLook, imageRequest, videoLook } from '@shorts/prompts'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { sumUsd, usageItem } from '@shorts/core'
+import { MY_VOICE_ID, sumUsd, usageItem } from '@shorts/core'
 import type { ImageGen, Providers, SceneClipGen, Renderer, TTS, WordTiming } from '@shorts/providers'
+import { baseReference, cueFor, NARRATOR, pickVoice, BASE_VOICES, PREMIUM_VOICES } from './voices'
 import { alignWords, buildAss } from './captions'
 import { zoompanFor } from './motion'
 import { buildMix, cuesFor } from './sound'
@@ -10,7 +12,7 @@ import { basicConfig, type BasicConfig } from './config'
 import { durationOf, ffmpeg, loudnessOf } from './ffmpeg'
 import type { Pollinations } from './pollinations'
 
-export interface BasicDeps { pollinations: Pollinations; /** Client for video clips only (a key allowed to spend the paid balance); defaults to `pollinations`. */ videoPollinations?: Pollinations; config?: BasicConfig; /** Voice speed, 1 is normal. */ tempo?: number }
+export interface BasicDeps { pollinations: Pollinations; /** Voices are ElevenLabs presets (needs `videoPollinations`, the key that can spend paid balance) instead of cloned base voices. */ premiumVoice?: boolean; /** The user's own voice (their saved sample). Scenes asked for as `MY_VOICE_ID` are cloned from it. */ myVoice?: { audio: Uint8Array; mime: string }; /** Client for video clips only (a key allowed to spend the paid balance); defaults to `pollinations`. */ videoPollinations?: Pollinations; config?: BasicConfig; /** Voice speed, 1 is normal. */ tempo?: number }
 
 async function inTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'basic-'))
@@ -23,12 +25,35 @@ async function inTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
  */
 const TRIM_PAUSES = 'silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_duration=0.3:stop_threshold=-45dB:stop_silence=0.2,apad=pad_dur=0.15'
 
-/** Voice for one scene: speak, trim pauses, measure, then time each word with Whisper. */
-export function basicVoice(pol: Pollinations, cfg: BasicConfig, tempo = 1): TTS {
+/**
+ * Voice for one scene: pick the character's voice from the catalog, speak, trim pauses, measure, then time each word
+ * with Whisper. `premium` (a client on the paid balance) uses an ElevenLabs preset; otherwise the base catalog's
+ * reference clip is cloned. The speaking character's name (`voiceId`) breaks ties between equally close voices, so the
+ * same character always sounds the same.
+ */
+export function basicVoice(pol: Pollinations, cfg: BasicConfig, tempo = 1, premium?: Pollinations, mine?: { audio: Uint8Array; mime: string }): TTS {
   return {
-    async speak(text, _voiceId, lang) {
-      const v = cfg.voice[lang]
-      const raw = await pol.speech(v.model, v.voice, text)
+    async speak(text, voiceId, lang, spec) {
+      const who = spec ?? NARRATOR
+      let raw: Uint8Array
+      let model: string
+      let tokensPerSecond: number
+      if (voiceId === MY_VOICE_ID && mine) {
+        // The user's own voice, whatever the premium switch says: it is cloned from their sample (free Quest credit).
+        ;({ model, tokensPerSecond } = cfg.voice.base)
+        const up = await pol.uploadReference(mine.audio, mine.mime)
+        try { raw = await pol.speech(model, 'alloy', text, { referenceAudio: up.url }) } finally { await pol.deleteUpload(up.id) }
+      } else if (premium) {
+        const entry = pickVoice(PREMIUM_VOICES, who, voiceId)
+        ;({ model, tokensPerSecond } = cfg.voice.premium)
+        raw = await premium.speech(model, entry.voice, cueFor(entry, who) + text)
+      } else {
+        const entry = pickVoice(BASE_VOICES, who, voiceId)
+        ;({ model, tokensPerSecond } = cfg.voice.base)
+        // The clip goes up, is cloned for this one line, and is removed again, so nothing is left on their storage.
+        const up = await pol.uploadReference(await baseReference(entry.id, lang), 'audio/mpeg')
+        try { raw = await pol.speech(model, 'alloy', text, { referenceAudio: up.url }) } finally { await pol.deleteUpload(up.id) }
+      }
       const { audio, durationS } = await inTempDir(async (dir) => {
         await writeFile(join(dir, 'raw.mp3'), raw)
         await ffmpeg(['-i', 'raw.mp3', '-af', tempo === 1 ? TRIM_PAUSES : `${TRIM_PAUSES},atempo=${tempo}`, '-ar', '44100', '-ac', '1', 'clip.wav'], dir)
@@ -37,7 +62,7 @@ export function basicVoice(pol: Pollinations, cfg: BasicConfig, tempo = 1): TTS 
       const heard = await pol.transcribe(cfg.timingsModel, audio, lang)
       const { words } = alignWords(text, heard.words, durationS)
       const usage = [
-        usageItem('voice', 'pollinations', v.model, 'audio_tokens', Math.round(durationS * cfg.audioTokensPerSecond)),
+        usageItem('voice', 'pollinations', model, 'audio_tokens', Math.round(durationS * tokensPerSecond)),
         usageItem('timings', 'pollinations', cfg.timingsModel, 'audio_seconds', heard.seconds || Math.ceil(durationS)),
       ]
       return { audio, words, durationS: +durationS.toFixed(3), usd: sumUsd(usage), usage }
@@ -48,7 +73,8 @@ export function basicVoice(pol: Pollinations, cfg: BasicConfig, tempo = 1): TTS 
 export function basicImages(pol: Pollinations, cfg: BasicConfig): ImageGen {
   return {
     async generate(prompt, o) {
-      const file = await pol.image(cfg.imageModel, `${prompt}, ${cfg.style}`, o)
+      const look = (!cfg.forceStyle.image && imageLook(o.style)) || cfg.style
+      const file = await pol.image(cfg.imageModel, imageRequest(prompt, look), { seed: o.seed, width: o.width, height: o.height })
       const usage = [usageItem('image', 'pollinations', cfg.imageModel, 'images', 1)]
       return { file, usd: sumUsd(usage), usage }
     },
@@ -60,7 +86,7 @@ export function basicSceneClips(pol: Pollinations, cfg: BasicConfig): SceneClipG
   return {
     async generate(prompt, o) {
       const seconds = Math.min(cfg.video.maxS, Math.max(cfg.video.minS, Math.ceil(o.seconds)))
-      const file = await pol.video(cfg.video.model, `${prompt}. ${cfg.video.style}`, { seconds, aspectRatio: '9:16' })
+      const file = await pol.video(cfg.video.model, clipRequest(prompt, (!cfg.forceStyle.video && videoLook(o.style)) || cfg.video.style), { seconds, aspectRatio: '9:16' })
       const usage = [usageItem('video', 'pollinations', cfg.video.model, 'video_seconds', seconds)]
       return { file, usd: sumUsd(usage), usage }
     },
@@ -146,7 +172,7 @@ export function withBasic(base: Providers, d: BasicDeps): Providers {
   const cfg = d.config ?? basicConfig()
   // Basic shorts use pictures; Pro shorts use video clips (when SCENE_VIDEO is not off).
   return {
-    ...base, tts: basicVoice(d.pollinations, cfg, d.tempo), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg),
+    ...base, tts: basicVoice(d.pollinations, cfg, d.tempo, d.premiumVoice ? (d.videoPollinations ?? d.pollinations) : undefined, d.myVoice), images: basicImages(d.pollinations, cfg), renderer: basicRenderer(cfg),
     ...(cfg.video.on ? { sceneClips: basicSceneClips(d.videoPollinations ?? d.pollinations, cfg) } : {}),
   }
 }

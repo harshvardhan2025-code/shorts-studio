@@ -1,5 +1,7 @@
 # Voice cloning ("My voice") Implementation Plan
 
+> **Status 23 Dec 2026: built, and the design changed.** Not followed task by task: it now also takes an uploaded file, keeps one voice per language (a voice does not cross languages), uses a switch plus a "where to use it" note, and replaces the narrator per scene, with no per-run upload object. What was built is in `backend/video/ARCHITECTURE.md`, "My voice". Kept for its measured facts.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A user records a short sample of their own voice once in Settings, and every short they make afterwards (runs, test runs, remakes) is narrated in that voice instead of the preset voice.

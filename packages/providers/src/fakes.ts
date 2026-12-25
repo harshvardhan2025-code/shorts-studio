@@ -28,15 +28,21 @@ export function makeFakeProviders(opts: FakeOptions = {}): Providers {
           data = { keywords: ['budget meals', 'student recipes'], competitors: ['Fake Kitchen'], pillars: ['cheap', 'fast'] }
         } else if (task === 'policy') {
           data = { ok: true }
+        } else if (task === 'clarity') {
+          data = { clear: true, problems: [] }
+        } else if (task === 'summary') {
+          data = { summary: 'A short about the topic.', hookAnswered: true }
+        } else if (task === 'match') {
+          data = { match: true, gap: '' }
         } else {
           const bad = opts.failScripts === 'always' || (opts.failScripts === 'first' && attempt === 1)
           const beats = [1, 2, 3, 4, 5, 6].map((i) => ({
-            text: Array.from({ length: 17 }, (_, k) => `word${i}x${k}`).join(' '),
+            text: Array.from({ length: 17 }, (_, k) => (k === 7 ? `word${i}x${k}.` : `word${i}x${k}`)).join(' '),
             visual: i === 2 ? { kind: 'ai' as const, query: `hero ${i}`, prompt: `cinematic shot ${i}` } : { kind: 'stock' as const, query: `food ${i}` },
             onScreen: bad && i === 3 ? 'this overlay text is far too long to fit in two short lines of thirty two characters' : `step ${i}`,
           }))
           data = {
-            hook: 'This one trick saves you money', beats, cta: 'Follow for more',
+            hook: 'Cheap meals any student can cook', beats, cta: 'Follow for more',
             title: `[Sample] ${prompt.replace(/^\[Sample\]\s*/, '').slice(0, 40)}`, description: 'desc', caption: 'caption',
             hashtags: ['#a', '#b', '#c'], language: 'en',
           }

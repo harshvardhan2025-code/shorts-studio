@@ -97,10 +97,10 @@ describe('config', () => {
     expect(basicConfig({ VIDEO_MAX_S: '2' }).video.maxS).toBe(2)
     expect(basicConfig({ SCENE_VIDEO: 'off' }).video.on).toBe(false)
   })
-  it('picks the Hindi voice for Hindi and lets env override models', () => {
-    const c = basicConfig({ VOICE_MODEL_EN: 'x/en' })
-    expect(c.voice.hi).toEqual({ model: 'microsoft/mai-voice-2.1', voice: 'hi-IN-Arjun' })
-    expect(c.voice.en.model).toBe('x/en')
+  it('lets env override the base and premium voice models', () => {
+    const c = basicConfig({ VOICE_MODEL_PREMIUM: 'elevenlabs/eleven-v4-turbo' })
+    expect(c.voice.premium.model).toBe('elevenlabs/eleven-v4-turbo')
+    expect(c.voice.base.model).toBe('zyphra/zonos3-mini')
   })
 })
 
@@ -113,8 +113,11 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
   const jpg = make(['-f', 'lavfi', '-i', 'color=c=green:s=576x1024', '-frames:v', '1'], 'img.jpg')
   // A 2 s clip, shorter than the voice, in a size the renderer must scale and crop.
   const clip = make(['-f', 'lavfi', '-i', 'testsrc=s=480x848:r=24:d=2', '-pix_fmt', 'yuv420p'], 'clip.mp4')
+  const calls: string[] = []
   const pol: Pollinations = {
-    speech: async () => tone,
+    speech: async (model, voice, text, o) => { calls.push(`speech ${model} ${voice} ${text}${o?.referenceAudio ? ` ref=${o.referenceAudio}` : ''}`); return tone },
+    uploadReference: async () => { calls.push('upload'); return { id: 'up1', url: 'https://media.example/up1' } },
+    deleteUpload: async (id) => { calls.push(`delete ${id}`) },
     transcribe: async () => ({ words: [{ word: 'one', start: 0.1, end: 0.5 }, { word: 'two', start: 0.6, end: 1.2 }], seconds: 2 }),
     image: async () => jpg,
     video: async () => clip,
@@ -128,8 +131,39 @@ describe.runIf(hasFfmpeg)('Basic voice, pictures and assembly (ffmpeg)', () => {
     expect(v.durationS).toBeLessThan(2)
     expect(v.words.map((w) => w.word)).toEqual(['one', 'two'])
     expect(v.usage!.map((u) => u.step)).toEqual(['voice', 'timings'])
-    expect(v.usage![0]!.model).toBe('microsoft/mai-voice-2.1')
+    expect(v.usage![0]!.model).toBe('zyphra/zonos3-mini')
     expect(v.usd).toBeCloseTo(v.usage!.reduce((a, u) => a + u.costUsd, 0), 10)
+  })
+
+  it('base voice: clones the reference clip picked for the character, then removes the upload', async () => {
+    calls.length = 0
+    await p.tts.speak('one two', 'Mimi', 'hi', { gender: 'female', age: 'child', tone: 'tiny squeaky' })
+    expect(calls).toEqual(['upload', 'speech zyphra/zonos3-mini alloy one two ref=https://media.example/up1', 'delete up1'])
+  })
+  it('my voice: clones the user\'s own sample (not a catalog clip), also when premium voices are on, and removes the upload', async () => {
+    calls.length = 0
+    const mine = withBasic(makeFakeProviders(), { pollinations: pol, premiumVoice: true, myVoice: { audio: new Uint8Array([7, 7, 7]), mime: 'audio/mpeg' } })
+    const v = await mine.tts.speak('one two', 'my-voice', 'en')
+    expect(calls).toEqual(['upload', 'speech zyphra/zonos3-mini alloy one two ref=https://media.example/up1', 'delete up1'])
+    expect(v.usage![0]!.model).toBe('zyphra/zonos3-mini')
+  })
+  it('my voice: without a saved sample the narrator voice is used instead', async () => {
+    calls.length = 0
+    await p.tts.speak('one two', 'my-voice', 'en')
+    expect(calls[1]).toMatch(/^speech zyphra\/zonos3-mini alloy one two ref=/)
+  })
+  it('base voice: the upload is removed even when the speech call fails', async () => {
+    calls.length = 0
+    const bad = withBasic(makeFakeProviders(), { pollinations: { ...pol, speech: async () => { throw new Error('busy') } } })
+    await expect(bad.tts.speak('x', 'narrator', 'en')).rejects.toThrow('busy')
+    expect(calls).toEqual(['upload', 'delete up1'])
+  })
+  it('premium voice: an ElevenLabs preset, with a delivery cue for a child, charged at the ElevenLabs price', async () => {
+    calls.length = 0
+    const prem = withBasic(makeFakeProviders(), { pollinations: pol, premiumVoice: true })
+    const v = await prem.tts.speak('one two', 'Mimi', 'en', { gender: 'female', age: 'child', tone: 'playful high' })
+    expect(calls).toEqual(['speech elevenlabs/eleven-v4 elli [speaking in the high, small voice of a young child] one two'])
+    expect(v.usage![0]).toMatchObject({ step: 'voice', model: 'elevenlabs/eleven-v4' })
   })
 
   it('makes a picture and records one image of usage', async () => {

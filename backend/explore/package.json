@@ -11,8 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@langchain/core": "catalog:",
+    "@langchain/langgraph": "catalog:",
+    "@langchain/openai": "catalog:",
     "@shorts/accounts": "workspace:*",
     "@shorts/core": "workspace:*",
+    "@shorts/prompts": "workspace:*",
     "@shorts/providers": "workspace:*",
     "zod": "catalog:"
   },

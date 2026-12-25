@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, check, index, integer, jsonb, pgEnum, pgTable, real, text, timestamp, unique, uuid, vector,
+  bigint, boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp, unique, uuid, vector,
 } from 'drizzle-orm/pg-core'
+import type { ShortSettingsInput } from '@shorts/core'
 
 export const platformEnum = pgEnum('platform', ['youtube', 'instagram'])
 /** `disconnected`: the user removed the link. Tokens are wiped, but the profile they filled in is kept for reconnecting. */
@@ -54,15 +55,51 @@ export const channelProfiles = pgTable('channel_profiles', {
   language: text('language').notNull().default('en'),
   keywords: text('keywords').array().notNull().default(sql`'{}'::text[]`),
   bannedTopics: text('banned_topics').array().notNull().default(sql`'{}'::text[]`),
-  shortsPerRun: integer('shorts_per_run').notNull().default(3),
+  shortsPerRun: integer('shorts_per_run').notNull().default(1),
   /** Which fields came from the platform rather than the user, so the UI can say so. */
   autofilledFields: text('autofilled_fields').array().notNull().default(sql`'{}'::text[]`),
   /** Niche embedding for similar-topic search. Filled once an embedding provider exists. */
   embedding: vector('embedding', { dimensions: 1536 }),
   schedule: jsonb('schedule').$type<Schedule>().notNull().default({}),
+  /** The run settings this channel starts from (any subset of ShortSettings). A run's own choices win over these. */
+  defaultSettings: jsonb('default_settings').$type<ShortSettingsInput>().notNull().default({}),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/** What a user chose in their last run, so the next run's settings start from it. One row per user, removed with the user. */
+export const userSettings = pgTable('user_settings', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  lastSettings: jsonb('last_settings').$type<ShortSettingsInput>().notNull().default({}),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+/** A binary column: `bytea` in, `Uint8Array` out. */
+const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => 'bytea',
+  toDriver: (v) => Buffer.from(v),
+  fromDriver: (v) => new Uint8Array(v),
+})
+
+/**
+ * A user's own voice, used to narrate their shorts. One row per user and language (a voice recorded in one language
+ * cannot narrate the other: tested 23 Dec 2026, the result is gibberish), removed with the user. The clip is stored here
+ * (mono 24 kHz mp3, about 100 KB to 500 KB), not on disk, so it moves with the database. `consentAt` is when the user
+ * confirmed the voice is theirs or they may use it. `enabled` and `useWhere` (the user's own words for where to use the voice) are one setting for the user, kept equal on all their rows.
+ */
+export const voiceSamples = pgTable('voice_samples', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  audio: bytea('audio').notNull(),
+  mime: text('mime').notNull(),
+  seconds: real('seconds').notNull(),
+  lang: text('lang').$type<'en' | 'hi'>().notNull(),
+  /** Read aloud in the app, or a file the user uploaded. */
+  source: text('source').$type<'recorded' | 'uploaded'>().notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  useWhere: text('use_where').notNull().default(''),
+  consentAt: timestamp('consent_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.lang] })])
 
 /** Topics already made for a profile, used to avoid repeating them. */
 export const pastTopics = pgTable('past_topics', {

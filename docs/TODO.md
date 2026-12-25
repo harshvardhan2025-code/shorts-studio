@@ -40,3 +40,6 @@ Done together, because they share the provider keys and the worker.
 - Error logging and alerts; a browser test for the schedule flow (the real upload has been exercised by hand only).
 - Feed published shorts' views back into topic choice.
 - Instagram linking (on hold by decision).
+
+## Premium features and the Home trial
+See [TODO-premium-features.md](TODO-premium-features.md): run settings, length, music, voices, character consistency, speaking characters, Pro cost fixes and the Home UI.

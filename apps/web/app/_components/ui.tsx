@@ -29,7 +29,7 @@ export function useAction() {
   return { busy, error, run, setError, router }
 }
 
-export function Dialog({ open, onClose, title, side = false, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
+export function Dialog({ open, onClose, title, side = false, wide = false, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; /** A wide form: settings in rows, summary beside them. */ wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
@@ -38,7 +38,7 @@ export function Dialog({ open, onClose, title, side = false, children }: { open:
     else if (!open && d.open) d.close()
   }, [open])
   return (
-    <dialog ref={ref} className={side ? 'side-panel' : undefined} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+    <dialog ref={ref} className={side ? 'side-panel' : wide ? 'wide' : undefined} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
       {open && (
         <>
           <div className="dh"><h2>{title}</h2><button type="button" className="btn subtle sm" onClick={onClose}>Close</button></div>

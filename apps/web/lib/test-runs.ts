@@ -14,7 +14,7 @@ import { basicEstimateUsd, basicWrapper, proAvailable, proEstimateUsd } from './
 export async function testSetup(uid: string): Promise<RunSetupProps> {
   const basic = !!(await basicWrapper(testExploreOn()))
   return {
-    accountId: '', test: true, defaultN: 3, balance: (await creditBalance(sharedDb(), uid)) / 1e6,
+    accountId: '', test: true, defaultN: 1, balance: (await creditBalance(sharedDb(), uid)) / 1e6,
     perShort: basic ? basicEstimateUsd() : 0, perPro: basic && proAvailable() ? proEstimateUsd() : 0, runningId: activeRun(testKey(uid))?.id ?? null,
   }
 }

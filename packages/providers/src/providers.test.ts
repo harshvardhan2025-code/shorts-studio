@@ -17,6 +17,22 @@ describe('Meter', () => {
     await expect(m.call('videoGen', 0.3, fn)).rejects.toThrow(BudgetError)
     expect(fn).not.toHaveBeenCalled()
   })
+  it('counts calls in flight, so parallel calls cannot together pass the cap', async () => {
+    const m = new Meter(0.5)
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const first = m.call('video', 0.4, async () => { await gate; return { usd: 0.4 } })
+    await expect(m.call('video', 0.4, async () => ({ usd: 0.4 }))).rejects.toThrow(BudgetError)
+    release(); await first
+    expect(m.reserved).toBe(0)
+    expect(m.spent).toBe(0.4)
+  })
+  it('gives its reservation back when the call fails', async () => {
+    const m = new Meter(1)
+    await expect(m.call('tts', 0.1, async () => { throw new Error('busy') })).rejects.toThrow('busy')
+    expect(m.reserved).toBe(0)
+    expect(m.spent).toBe(0)
+  })
   it('records spend and audit rows', async () => {
     const m = new Meter(1)
     await m.call('tts', 0.1, async () => ({ usd: 0.05 }))

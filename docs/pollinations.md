@@ -54,6 +54,15 @@ curl "https://gen.pollinations.ai/video/A%20lion%20sleeping%20under%20a%20banyan
 
 Returns the MP4 (a minute or two). `audio=false` leaves out the sound track; the voice is ours. Not yet run against the live API with a paid key: the request is from the OpenAPI spec (21 Dec 2026).
 
+## Voices per character (22 Dec 2026)
+
+Catalogs and matching: `backend/video/src/voices.ts`; the experiments that made them: `experiments/voice-catalog.mjs` (clones), `voice-eleven.mjs`, `build-voice-catalogs.mjs`.
+
+- **Clone a reference clip:** `POST /v1/audio/speech` with `model: zyphra/zonos3-mini`, `voice: alloy` and `reference_audio: <public URL>`. Upload the clip first: `POST https://media.pollinations.ai/upload` (raw body, `Content-Type`, Bearer key) returns `{ id, url }`; `DELETE https://media.pollinations.ai/media/{id}` removes it. `zonos3-mini` and `mai-voice-2.1` only return mp3 or **24 kHz** `pcm` (no `wav`); Qwen and ElevenLabs return `wav` (ElevenLabs `pcm` is **44.1 kHz**).
+- **Described voices (reference clips):** `qwen/qwen-audio-3.0-tts-flash` (paid only) takes `instructions` such as "The voice of a cheerful 9 year old girl". Its voices (`longanhuan_v3.6`, `longpaopao_v3.6`, `loongjohn`, ...) read both English and Hindi.
+- **A reference reading the other language** fails: tested 23 Dec 2026 with a recorded-style sample, an English voice reading Hindi came out as gibberish and a Hindi voice reading English was cut off and garbled, while the same language was clean. So the base catalog has a clip per language, and a user's own voice works only in the language it was recorded in.
+- **ElevenLabs:** `elevenlabs/eleven-v4` ($0.00008 per audio token) and `eleven-v4-turbo` ($0.00004), paid only (`POLLINATIONS_API_KEY_2`; the other key gets 402). Presets: rachel, domi, bella, elli, charlotte, dorothy, sarah, emily, lily, matilda, adam, antoni, arnold, josh, sam, daniel, charlie, james, fin, callum, liam, george, brian, bill (plus OpenAI-style names). About 13 audio tokens per second of speech; the reply header `x-usage-completion-audio-tokens` has the exact count. Delivery cues in square brackets before the text work and are not read aloud. English and Hindi both read back word for word with Whisper.
+
 ## Requests
 
 ### Balance

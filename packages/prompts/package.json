@@ -1,0 +1,20 @@
+{
+  "name": "@shorts/prompts",
+  "description": "Every prompt the app sends to a model (text, picture, video, voice), in one place for review. No dependencies, no logic beyond joining text.",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "docs": "tsx src/docs.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
