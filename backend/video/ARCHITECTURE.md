@@ -5,7 +5,7 @@ Video generation turns a finished script into a postable 9:16 short. There are t
 | Mode | How the picture is made | Status |
 |---|---|---|
 | **Basic** | One generated image per scene with a slow zoom, separate voice, word-by-word captions, synced by ffmpeg | **Built** (this file) |
-| **Pro** | One generated **video clip** per scene (Seedance 1.0 Pro Fast), same voice, captions and sync. **At most 20 seconds long** | **Built** (step 5). Chosen per short with the "How many are Pro?" slider in the run dialog; the last shorts of a run are Pro, Basic ones are made first |
+| **Pro** | One generated **video clip** per scene (Seedance 1.0 Pro Fast), same voice, captions and sync. **At most 20 seconds long** | **Built** (step 5). Chosen per short with the "How many are Pro?" slider in the run dialog; the last shorts of a run are Pro, Basic ones are made first. **Paid accounts only** (`users.plan = 'paid'`): a free account sees nothing about Pro |
 
 Both are paid from the user's credits: every model call is recorded with its price and taken from the balance (1 credit = $1). See [Credits](#credits-and-usage).
 
@@ -137,6 +137,7 @@ Same pipeline with one change: **step 5 makes a short AI video clip per scene in
 
 ## Change log
 
+- 28 Dec 2026: **Pro is for paid accounts only.** `isPaidUser` (`packages/db/src/auth.ts`) and `proFor` (`apps/web/lib/pro.ts`) decide it. A free account sees nothing about Pro in the run dialog or on the Usage page; a run that still asks for Pro shorts is made as Basic, and remaking an old Pro short makes a Basic one. There are no payments yet, so the plan is set by hand (`docs/database.md`).
 - 21 Dec 2026: **sign-up credit and test runs.** The free credit moved from "link a channel" to sign-up (popup 02b). A user with no channel can start a test run (`beginTestRun`, `/api/test-runs`, screen `/test/[runId]`): same pipeline and pricing (Basic or Pro), shorts saved to the user, watch and download only; when the first channel is linked they move to its Ready tray. One test run at a time per user, the daily cap counts their test spend (`spentSinceByUser`). Needs `YOUTUBE_API_KEY` for real topics; without it a test run makes placeholder shorts.
 - 21 Dec 2026: **A failed short can be retried without running discovery again,** including a test short. Retry is on the run page ("Try again" next to a short that could not be made) and the short page. **A Pro script may have 3 to 8 beats** (`ProScriptSchema`; Basic still 5 to 8): the Pro prompt asks for 3 or 4 beats, which the old 5 to 8 rule rejected, so every Pro short failed with "Array must contain at least 5 element(s)".
 - 21 Dec 2026: **A Pro short is at most 20 s.** Its script prompt ends with a length override (hook and exactly 3 or 4 beats, 35 to 50 spoken words); the length check for a Pro short is 10 to 22 s (`PRO_CHECK_MAX_SECONDS`; the voice sets the real length, so a little over is allowed) instead of 20 to 60. A script that runs over fails the length check, is voiced again once, then needs attention (remake with "Shorter"). Clip cost is capped at about $0.5. The Pro estimate is now 4 clips of about 5 s plus $0.05 (about 0.47 credits, 0.22 with `VIDEO_MAX_S=2`), shown as 0.3 to 0.6 credits; the run dialog shows "up to 20 s" and a time estimate (about 2 minutes per Basic short, 5 per Pro short; clips take 40 to 90 s each).

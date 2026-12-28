@@ -5,7 +5,8 @@ import {
 import { exploreTestWrapper, exploreWrapper, testExploreOn } from './explore'
 import { shortRow } from './shorts'
 import { activeRun, startRun, type RunRecord } from './store'
-import { basicEstimateUsd, basicWrapper, creditMultiplier, dailyCapUsd, exploreEstimateUsd, proAvailable, proEstimateUsd } from './video'
+import { basicEstimateUsd, basicWrapper, creditMultiplier, dailyCapUsd, exploreEstimateUsd, proEstimateUsd } from './video'
+import { proFor } from './pro'
 
 /** Most real money one account's runs may spend per day (sample runs cost nothing real, so they are not capped). */
 
@@ -62,7 +63,7 @@ async function begin(uid: string, target: { account: AccountWithProfile } | { te
 
   // Paid calls are charged as they happen; the balance must cover a rough estimate before anything starts.
   const n = count ?? p.shortsPerRun
-  const pro = media && proAvailable() ? Math.min(Math.max(0, proCount), n) : 0
+  const pro = media && await proFor(uid) ? Math.min(Math.max(0, proCount), n) : 0
   const basicUsd = media ? basicEstimateUsd() : 0
   const needUsd = (wrap ? exploreEstimateUsd() : 0) + basicUsd * (n - pro) + proEstimateUsd() * pro
   if (needUsd > 0) {

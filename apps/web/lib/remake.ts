@@ -8,7 +8,8 @@ import type { Topic } from '@shorts/core'
 import { exploreTestWrapper, exploreWrapper, testExploreOn } from './explore'
 import { limitRenders } from './render-limit'
 import { shortRow } from './shorts'
-import { basicEstimateUsd, basicWrapper, creditMultiplier, proAvailable, proEstimateUsd, shortCapUsd } from './video'
+import { basicEstimateUsd, basicWrapper, creditMultiplier, proEstimateUsd, shortCapUsd } from './video'
+import { proFor } from './pro'
 
 export interface RemakeRequest { chips: string[]; notes: string }
 export type RemakeResult = { ok: true } | { error: string; status: number; code?: 'credits'; needed?: number; balance?: number }
@@ -38,7 +39,7 @@ export async function beginRemake(uid: string, account: AccountWithProfile | und
   const wrap = account ? exploreWrapper(account, []) : testExploreOn() ? exploreTestWrapper({ niche: '', language }, []) : undefined
   const slower = req.chips.includes('Slower voice')
   const media = await basicWrapper(!!wrap, slower ? 0.9 : undefined)
-  const wasPro = !!(row.topic as { pro?: boolean } | null)?.pro && proAvailable()
+  const wasPro = !!(row.topic as { pro?: boolean } | null)?.pro && await proFor(uid)
   const need = media ? (wasPro ? proEstimateUsd() : basicEstimateUsd()) : 0
   if (need > 0) {
     const balance = (await creditBalance(db, uid)) / 1e6

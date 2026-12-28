@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import {
   cancelPost, claimPost, claimRemake, createPost, getShort, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
-  listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, signInPassword, signUpPassword, unreadCount, updatePost, upsertAccount,
+  listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, isPaidUser, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, signInPassword, signUpPassword, unreadCount, updatePost, upsertAccount,
+users,
 } from './index'
 import { ensureDatabase, testUrl } from './testing'
 
@@ -58,6 +59,16 @@ describe('sign-in', () => {
     expect(await sessionUser(db, token, new Date(Date.now() + 31 * 86400_000))).toBeUndefined()
     await destroySession(db, token)
     expect(await sessionUser(db, token)).toBeUndefined()
+  })
+})
+
+describe('paid plan', () => {
+  it('is off for a new account and on only when the plan is paid', async () => {
+    const u = await ensureUser(db, 'a@x.com')
+    expect(await isPaidUser(db, u.id)).toBe(false)
+    await db.update(users).set({ plan: 'paid' }).where(sql`id = ${u.id}`)
+    expect(await isPaidUser(db, u.id)).toBe(true)
+    expect(await isPaidUser(db, '00000000-0000-0000-0000-000000000000')).toBe(false)
   })
 })
 

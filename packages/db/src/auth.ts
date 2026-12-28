@@ -103,6 +103,12 @@ export async function grantFreeCredit(db: Db, userId: string, platform: 'youtube
  */
 export const grantSignupCredit = (db: Db, userId: string, googleSub: string): Promise<boolean> => grantFreeCredit(db, userId, 'youtube', `google:${googleSub}`, 'free_signup')
 
+/** Pro shorts are for paid accounts only. There are no payments yet, so the plan is set to 'paid' by hand (docs/database.md). */
+export async function isPaidUser(db: Db, userId: string): Promise<boolean> {
+  const [u] = await db.select({ plan: users.plan }).from(users).where(eq(users.id, userId))
+  return u?.plan === 'paid'
+}
+
 export async function setNotifyPrefs(db: Db, userId: string, prefs: { ready?: boolean; posted?: boolean }): Promise<void> {
   await db.update(users).set({ notifyPrefs: prefs }).where(eq(users.id, userId))
 }

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { creditBalance, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
+import { creditBalance, isPaidUser, listTestRunSummaries, listTestShorts, sharedDb } from '@shorts/db'
 import type { RunSetupProps } from '@/app/_components/RunSetup'
 import type { LibItem } from '@/app/_lib/types'
 import { testExploreOn } from './explore'
@@ -12,9 +12,10 @@ import { basicEstimateUsd, basicWrapper, proAvailable, proEstimateUsd } from './
 /** What the "Start a test run" dialog needs to show the cost before anything starts. */
 export async function testSetup(uid: string): Promise<RunSetupProps> {
   const basic = !!(await basicWrapper(testExploreOn()))
+  const paid = await isPaidUser(sharedDb(), uid)
   return {
     accountId: '', test: true, defaultN: 3, balance: (await creditBalance(sharedDb(), uid)) / 1e6,
-    perShort: basic ? basicEstimateUsd() : 0, perPro: basic && proAvailable() ? proEstimateUsd() : 0, runningId: activeRun(testKey(uid))?.id ?? null,
+    perShort: basic ? basicEstimateUsd() : 0, paid, perPro: paid && basic && proAvailable() ? proEstimateUsd() : 0, runningId: activeRun(testKey(uid))?.id ?? null,
   }
 }
 

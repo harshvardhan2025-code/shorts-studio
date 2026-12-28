@@ -29,6 +29,8 @@ users  1 ──< connected_accounts  1 ──1 channel_profiles  1 ──< past_
 - **Test runs (no channel yet):** `pipeline_runs` and `generated_shorts` have a nullable `connected_account_id` and a `user_id`; a check constraint requires one of them. A test run and its shorts belong to the user until the first channel is linked, then `adoptTestWork` moves them all to that channel (and clears `user_id`). `ownsVideo` also serves a test short's video to its user. Migration `0006`.
 - **Free credit:** 1 credit at sign-up, once per Google account (`free_credit_grants`, platform `youtube`, external id `google:<sub>`, so it cannot collide with a channel id). `free_credit_grants.user_id` is unique, so a user who got the sign-up credit gets none for linking a channel. The record survives deleting the user.
 
+- **Plan:** `users.plan` is `free` (default) or `paid`. Only `paid` accounts get Pro shorts. Nothing in the app changes it yet; set it by hand: `UPDATE users SET plan = 'paid' WHERE email = '...';`. Test credits do not change it.
+
 ### Planned, not built yet
 
 `runs`, `topics`, `shorts`, `short_assets`, `check_results`, `publications`, `metrics`, `jobs_audit`, `credit_ledger`, `quota_counters` from the SOW arrive with the worker and scheduling. They will reference `channel_profiles.id`. Generating the niche embedding needs an embedding provider.

@@ -14,6 +14,8 @@ export interface RunSetupProps {
   balance: number
   /** Cost of one Basic short; 0 when shorts are free placeholders. */
   perShort: number
+  /** A paid account. A free one sees nothing about Pro. */
+  paid: boolean
   /** Cost of one Pro short (a video clip per scene); 0 when Pro is not available. */
   perPro: number
   runningId: string | null
@@ -28,7 +30,7 @@ export interface RunSetupProps {
   quiet?: boolean
 }
 
-export function RunSetup({ accountId, channel, defaultN, balance, perShort, perPro, runningId, blocked, label = 'Run flow', quiet, test, openOnLoad }: RunSetupProps) {
+export function RunSetup({ accountId, channel, defaultN, balance, perShort, paid, perPro, runningId, blocked, label = 'Run flow', quiet, test, openOnLoad }: RunSetupProps) {
   const router = useRouter()
   const [open, setOpen] = useState(!!openOnLoad)
   const [niche, setNiche] = useState('')
@@ -73,7 +75,7 @@ export function RunSetup({ accountId, channel, defaultN, balance, perShort, perP
           </>
         ) : (
           <>
-            <p className="small mute" style={{ margin: '0 0 16px' }}>{test ? 'Shorts made from what is trending today. You can watch and download them; linking a channel moves them to its Ready tray so you can post.' : 'Pick how many shorts to make and how many of them are Pro. You see the cost before anything starts.'}</p>
+            <p className="small mute" style={{ margin: '0 0 16px' }}>{test ? 'Shorts made from what is trending today. You can watch and download them; linking a channel moves them to its Ready tray so you can post.' : `Pick how many shorts to make${paid ? ' and how many of them are Pro' : ''}. You see the cost before anything starts.`}</p>
             <div className="line" style={{ marginBottom: 16 }}>
               <div className="grow"><b>Shorts in this run</b><div className="tiny mute">{test ? 'Up to 10.' : `Your profile default is ${defaultN}. Up to 10.`}</div></div>
               <span className="stepper-n">
@@ -94,21 +96,21 @@ export function RunSetup({ accountId, channel, defaultN, balance, perShort, perP
                     <option value="en">English</option><option value="hi">Hindi</option>
                   </select></label>
               </div>)}
-            <div style={{ marginBottom: 16 }}>
+            {paid && <div style={{ marginBottom: 16 }}>
               <div className="line" style={{ gap: 8 }}><b>How many are Pro?</b>
                 <button type="button" className="pill" style={{ cursor: 'pointer' }} onClick={() => setInfo(true)}>ⓘ Basic vs Pro</button>{perPro <= 0 && <span className="pill plain">Not available</span>}
                 <span className="grow" style={{ textAlign: 'right', fontWeight: 700 }}>{n - proN} Basic · {proN} Pro</span></div>
               <div className="tiny mute">{perPro > 0 ? 'Pro shorts are up to 20 seconds long, with a real AI video clip in every scene. Basic shorts are made first.' : 'Pro needs a Pollinations key that can spend paid balance, so every short is Basic.'}</div>
               <input type="range" min={0} max={n} value={proN} disabled={perPro <= 0} onChange={(e) => setPro(Number(e.target.value))} aria-label="Number of Pro shorts" />
-            </div>
+            </div>}
             <div className="estbox">
               <div><span>{perShort > 0 ? `${plural(n - proN, 'Basic short')} × about ${perShort.toFixed(3)}` : 'Sample shorts, free'}</span><b>{((n - proN) * perShort).toFixed(2)}</b></div>
-              <div><span>{plural(proN, 'Pro short')} (up to 20 s) × about {perPro.toFixed(2)}</span><b>{(proN * perPro).toFixed(2)}</b></div>
+              {paid && <div><span>{plural(proN, 'Pro short')} (up to 20 s) × about {perPro.toFixed(2)}</span><b>{(proN * perPro).toFixed(2)}</b></div>}
               <div className="tot"><b>Estimated cost</b><b className="gtext">about {estimate.toFixed(2)} credits</b></div>
               <div><span>Time to make</span><span>about {minutes} {minutes === 1 ? 'minute' : 'minutes'}</span></div>
               <div><span>Your balance</span><span>{balance.toFixed(2)} credits</span></div>
             </div>
-            <p className="small" style={{ margin: '14px 0', padding: '10px 14px', borderRadius: 12, background: 'var(--sel)' }}>You pay only for what is made. Basic shorts are made first, and a Pro short waits if credits run out.</p>
+            <p className="small" style={{ margin: '14px 0', padding: '10px 14px', borderRadius: 12, background: 'var(--sel)' }}>You pay only for what is made.{paid ? ' Basic shorts are made first, and a Pro short waits if credits run out.' : ''}</p>
             {error && <div className="banner bad">{error}</div>}
             <div className="btns">
               <button type="button" className="btn secondary" onClick={close}>Cancel</button>
