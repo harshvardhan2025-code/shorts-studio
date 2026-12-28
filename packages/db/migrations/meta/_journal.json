@@ -50,6 +50,13 @@
       "when": 1797852147148,
       "tag": "0006_groovy_maverick",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797937733865,
+      "tag": "0007_cool_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

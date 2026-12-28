@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import {
   cancelPost, claimPost, claimRemake, createPost, getShort, createSession, creditBalance, deleteUser, destroySession, duePosts, ensureUser, grantFreeCredit, listNotifications,
-  listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, unreadCount, updatePost, upsertAccount,
+  listPosts, listShorts, listRunSummaries, listTestRunSummaries, listTestShorts, getTestRunRow, grantSignupCredit, adoptTestWork, spentSinceByUser, saveRun, makeDb, markAllRead, notify, ownsVideo, reschedulePost, runMigrations, saveRunShorts, sessionUser, setNotifyPrefs, signInGoogle, signInPassword, signUpPassword, unreadCount, updatePost, upsertAccount,
 } from './index'
 import { ensureDatabase, testUrl } from './testing'
 
@@ -19,6 +19,27 @@ beforeEach(async () => { await db.execute(sql`TRUNCATE users, free_credit_grants
 
 const channel = (userId: string, externalId = 'UC1') => upsertAccount(db, {
   userId, platform: 'youtube', externalId, title: 'Chan', accessTokenEnc: 'a', refreshTokenEnc: 'r', expiresAt: new Date(), scopes: [], info: {},
+})
+
+describe('email and password', () => {
+  it('signs up with an optional name, then logs in; wrong password and duplicate email fail', async () => {
+    const a = await signUpPassword(db, { email: ' Me@X.com ', password: 'longenough1' })
+    expect(a.ok && a.user.email).toBe('me@x.com')
+    expect(a.ok && a.user.name).toBe('')
+    const named = await signUpPassword(db, { email: 'n@x.com', password: 'longenough1', name: ' Nia ' })
+    expect(named.ok && named.user.name).toBe('Nia')
+    expect((await signInPassword(db, { email: 'ME@x.com', password: 'longenough1' })).ok).toBe(true)
+    expect((await signInPassword(db, { email: 'me@x.com', password: 'nope' })).ok).toBe(false)
+    expect((await signInPassword(db, { email: 'ghost@x.com', password: 'longenough1' })).ok).toBe(false)
+    expect((await signUpPassword(db, { email: 'me@x.com', password: 'longenough1' })).ok).toBe(false)
+    expect((await signUpPassword(db, { email: 'bad', password: 'longenough1' })).ok).toBe(false)
+    expect((await signUpPassword(db, { email: 'q@x.com', password: 'short' })).ok).toBe(false)
+  })
+  it('Google sign-in on the same email drops a password set before it', async () => {
+    await signUpPassword(db, { email: 'v@x.com', password: 'attacker-pass1' })
+    await signInGoogle(db, { sub: 'gv', email: 'v@x.com', name: 'V' })
+    expect((await signInPassword(db, { email: 'v@x.com', password: 'attacker-pass1' })).ok).toBe(false)
+  })
 })
 
 describe('sign-in', () => {

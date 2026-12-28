@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { and, eq, gt, isNotNull } from 'drizzle-orm'
 import type { Db } from './client'
 import { addCredits } from './credits'
@@ -23,7 +23,8 @@ export async function signInGoogle(db: Db, who: { sub: string; email: string; na
   }
   const [sameEmail] = await db.select().from(users).where(eq(users.email, who.email))
   if (sameEmail) {
-    const [u] = await db.update(users).set(set).where(eq(users.id, sameEmail.id)).returning()
+    // Google has verified this email, so a password someone set for it earlier is dropped (nobody can pre-claim an address).
+    const [u] = await db.update(users).set({ ...set, passwordHash: null }).where(eq(users.id, sameEmail.id)).returning()
     return u!
   }
   const [anySignedIn] = await db.select({ id: users.id }).from(users).where(isNotNull(users.googleSub)).limit(1)
@@ -33,6 +34,40 @@ export async function signInGoogle(db: Db, who: { sub: string; email: string; na
   }
   const [u] = await db.insert(users).values(set).returning()
   return u!
+}
+
+const hashPassword = (password: string) => { const salt = randomBytes(16); return `${salt.toString('hex')}:${scryptSync(password, salt, 64).toString('hex')}` }
+function passwordMatches(password: string, stored: string): boolean {
+  const [salt, key] = stored.split(':')
+  if (!salt || !key) return false
+  const want = Buffer.from(key, 'hex'), got = scryptSync(password, Buffer.from(salt, 'hex'), 64)
+  return want.length === got.length && timingSafeEqual(want, got)
+}
+const DUMMY_HASH = hashPassword('not-a-real-password')
+
+export const MIN_PASSWORD = 8
+export const normalizeEmail = (email: string) => email.trim().toLowerCase()
+const EXISTS = 'An account with this email already exists. Log in, or use Google if you signed up with it.'
+
+export type PasswordResult = { ok: true; user: User } | { ok: false; error: string }
+
+/** New account with email + password; the name is optional. The email is not verified, so no free credit is given for it. */
+export async function signUpPassword(db: Db, input: { email: string; password: string; name?: string }): Promise<PasswordResult> {
+  const email = normalizeEmail(input.email)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return { ok: false, error: 'Enter a valid email address.' }
+  if (input.password.length < MIN_PASSWORD) return { ok: false, error: `Use at least ${MIN_PASSWORD} characters for the password.` }
+  if (input.password.length > 200) return { ok: false, error: 'That password is too long.' }
+  const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email))
+  if (taken) return { ok: false, error: EXISTS }
+  const [user] = await db.insert(users).values({ email, name: (input.name ?? '').trim().slice(0, 80), passwordHash: hashPassword(input.password) }).onConflictDoNothing().returning()
+  return user ? { ok: true, user } : { ok: false, error: EXISTS }
+}
+
+export async function signInPassword(db: Db, input: { email: string; password: string }): Promise<PasswordResult> {
+  const [user] = await db.select().from(users).where(eq(users.email, normalizeEmail(input.email)))
+  // One hash check always runs, so an unknown email takes as long as a wrong password.
+  const ok = passwordMatches(input.password, user?.passwordHash ?? DUMMY_HASH)
+  return user && user.passwordHash && ok ? { ok: true, user } : { ok: false, error: 'Wrong email or password.' }
 }
 
 /** Returns the cookie value; only its hash is stored. */

@@ -7,7 +7,9 @@ import { Crumb } from './_components/Crumb'
 import { Flash } from './_components/Flash'
 import { GiftDialog } from './_components/GiftDialog'
 import { RunSetup } from './_components/RunSetup'
-import { lastTestRunId, testSetup } from '@/lib/test-runs'
+import { RecentShorts, type RecentShort } from './_components/RecentShorts'
+import { library } from '@/lib/library'
+import { lastTestRunId, testLibrary, testSetup } from '@/lib/test-runs'
 import { runSetup } from '@/lib/setup'
 import { fmt, platformName, profileReady } from './_lib/types'
 
@@ -26,6 +28,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
   // With no channel yet, the home page offers a test run on today's trends.
   const [setup, lastTest] = await Promise.all([testSetup(user.id), lastTestRunId(user.id)])
   const first = user.name.split(' ')[0]
+  // The newest shorts with a video, from test runs and every channel, to watch right here.
+  const recent: RecentShort[] = [
+    ...(await testLibrary(user.id)).map((i) => ({ i, href: `/test/shorts/${i.id}`, where: 'Test run' })),
+    ...(await Promise.all(owned.map(async (a) => (await library(a)).map((i) => ({ i, href: `/accounts/${a.id}/shorts/${i.id}`, where: a.title }))))).flat(),
+  ].filter(({ i }) => i.videoFile).sort((x, y) => y.i.createdAt.localeCompare(x.i.createdAt)).slice(0, 10)
+    .map(({ i, href, where }) => ({ id: i.id, title: i.title || i.topicTitle, videoFile: i.videoFile!, href, where, durationS: i.durationS, date: new Date(i.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }))
   const connect = configured
     ? <a className="btn" href="/api/oauth/youtube/start">Connect YouTube</a>
     : <button className="btn" disabled>Connect YouTube</button>
@@ -106,6 +114,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
         </div>
       </div>
       )}
+      {recent.length > 0 && (
+        <section style={{ marginTop: 32 }}>
+          <div className="line" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+            <h2 className="sec-t" style={{ margin: 0 }}>Recent shorts</h2>
+            {lastTest && accounts.length === 0 && <Link className="small" href="/test">See test runs</Link>}
+          </div>
+          <RecentShorts shorts={recent} />
+        </section>)}
     </main>
   )
 }
